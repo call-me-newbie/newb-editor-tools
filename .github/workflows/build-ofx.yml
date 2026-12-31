@@ -1,0 +1,176 @@
+name: Build Simple Deflicker Installers
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-pkg:
+    name: macOS Universal (.pkg)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch minimal OpenCV 4.10.0 source
+        run: |
+          if [ ! -f ofx_plugin/third_party/opencv/CMakeLists.txt ]; then
+            git clone --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git ofx_plugin/third_party/opencv
+          fi
+
+      - name: Build macOS arm64 slice
+        run: |
+          cmake -S ofx_plugin -B ofx_plugin/build-arm64 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+          cmake --build ofx_plugin/build-arm64 --target SimpleDeflicker test_ofx --parallel
+          ./ofx_plugin/build-arm64/bin/test_ofx
+
+      - name: Build macOS x86_64 slice (Intel Mac support)
+        run: |
+          cmake -S ofx_plugin -B ofx_plugin/build-x86_64 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+            -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+            -DWITH_CAROTENE=OFF \
+            -DCPU_BASELINE=SSE3 \
+            -DCPU_DISPATCH=AVX,AVX2 \
+            -DBUILD_OFX_TESTS=OFF
+          cmake --build ofx_plugin/build-x86_64 --target SimpleDeflicker --parallel
+
+      - name: Merge arm64 + x86_64 and build Universal .pkg installer
+        run: |
+          mkdir -p dist-macos/SimpleDeflicker.ofx.bundle/Contents/MacOS
+          mkdir -p dist-macos/SimpleDeflicker.ofx.bundle/Contents/Resources
+          cp ofx_plugin/build-arm64/SimpleDeflicker.ofx.bundle/Contents/Info.plist \
+             dist-macos/SimpleDeflicker.ofx.bundle/Contents/Info.plist
+          cp ofx_plugin/installers/assets/icon_128.png \
+             dist-macos/SimpleDeflicker.ofx.bundle/Contents/Resources/org.simpledeflicker.ofx.SimpleDeflicker.png
+          lipo -create \
+            ofx_plugin/build-arm64/SimpleDeflicker.ofx.bundle/Contents/MacOS/SimpleDeflicker.ofx \
+            ofx_plugin/build-x86_64/SimpleDeflicker.ofx.bundle/Contents/MacOS/SimpleDeflicker.ofx \
+            -output dist-macos/SimpleDeflicker.ofx.bundle/Contents/MacOS/SimpleDeflicker.ofx
+          lipo -info dist-macos/SimpleDeflicker.ofx.bundle/Contents/MacOS/SimpleDeflicker.ofx
+          otool -L dist-macos/SimpleDeflicker.ofx.bundle/Contents/MacOS/SimpleDeflicker.ofx
+          chmod +x ofx_plugin/installers/build_macos_pkg.sh
+          ofx_plugin/installers/build_macos_pkg.sh dist-macos/SimpleDeflicker.ofx.bundle ofx_plugin/dist
+
+      - name: Upload macOS Universal installer (.pkg)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SimpleDeflicker-macOS
+          path: ofx_plugin/dist/SimpleDeflicker-macOS.pkg
+
+  build-windows-setup:
+    name: Windows 64-bit (.exe)
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch minimal OpenCV 4.10.0 source
+        shell: bash
+        run: |
+          if [ ! -f ofx_plugin/third_party/opencv/CMakeLists.txt ]; then
+            git clone --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git ofx_plugin/third_party/opencv
+          fi
+
+      - name: Configure & Build Win64 OFX
+        run: |
+          cmake -S ofx_plugin -B ofx_plugin/build -A x64
+          cmake --build ofx_plugin/build --config Release --target SimpleDeflicker test_ofx --parallel
+
+      - name: Run standalone verification tests
+        shell: bash
+        run: ./ofx_plugin/build/bin/Release/test_ofx.exe
+
+      - name: Build Windows Setup wizard (.exe) via Inno Setup
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path ofx_plugin/dist | Out-Null
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $iscc = (Get-Command ISCC.exe).Source
+          }
+          & $iscc ofx_plugin/installers/build_windows_installer.iss
+          Get-Item ofx_plugin/dist/SimpleDeflicker-Windows-Setup.exe
+
+      - name: Upload Windows Setup installer (.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SimpleDeflicker-Windows
+          path: ofx_plugin/dist/SimpleDeflicker-Windows-Setup.exe
+
+  build-linux-tarball:
+    name: Linux 64-bit (.tar.gz)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch minimal OpenCV 4.10.0 source
+        run: |
+          if [ ! -f ofx_plugin/third_party/opencv/CMakeLists.txt ]; then
+            git clone --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git ofx_plugin/third_party/opencv
+          fi
+
+      - name: Configure & Build Linux x86-64 OFX
+        run: |
+          cmake -S ofx_plugin -B ofx_plugin/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build ofx_plugin/build --target SimpleDeflicker test_ofx --parallel
+
+      - name: Run standalone verification tests & check dependencies
+        run: |
+          ./ofx_plugin/build/bin/test_ofx
+          ldd ofx_plugin/build/SimpleDeflicker.ofx.bundle/Contents/Linux-x86-64/SimpleDeflicker.ofx
+
+      - name: Package Linux installer archive (.tar.gz)
+        run: |
+          chmod +x ofx_plugin/installers/build_linux_tarball.sh
+          ofx_plugin/installers/build_linux_tarball.sh ofx_plugin/build/SimpleDeflicker.ofx.bundle ofx_plugin/dist
+
+      - name: Upload Linux installer archive (.tar.gz)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SimpleDeflicker-Linux
+          path: ofx_plugin/dist/SimpleDeflicker-Linux.tar.gz
+
+  publish-release:
+    name: Update GitHub Release
+    needs: [ build-macos-pkg, build-windows-setup, build-linux-tarball ]
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download all 3 OS installers
+        uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: List release files
+        run: ls -lh release-files
+
+      - name: Publish or update single GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Simple Deflicker
+          make_latest: true
+          body: |
+            Free GPU-accelerated LED and fairy-light deflicker OpenFX plugin for DaVinci Resolve Free and Studio.
+
+            Download the installer for your OS below, run it, and restart DaVinci Resolve:
+            - **macOS (Apple Silicon & Intel, macOS 12+):** `SimpleDeflicker-macOS.pkg`
+            - **Windows (64-bit):** `SimpleDeflicker-Windows-Setup.exe`
+            - **Linux (64-bit):** `SimpleDeflicker-Linux.tar.gz`
+          files: |
+            release-files/SimpleDeflicker-macOS.pkg
+            release-files/SimpleDeflicker-Windows-Setup.exe
+            release-files/SimpleDeflicker-Linux.tar.gz

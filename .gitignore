@@ -1,0 +1,18 @@
+### IDE / OS ###
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+### Local Dev Notes & Media ###
+PROJECT_NOTES.md
+.venv/
+__pycache__/
+output/
+work/
+
+### Build Outputs & Vendored OpenCV ###
+ofx_plugin/build/
+ofx_plugin/build-*/
+ofx_plugin/dist/
+ofx_plugin/third_party/opencv/
