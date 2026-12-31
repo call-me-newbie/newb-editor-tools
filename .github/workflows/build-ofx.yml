@@ -3,7 +3,13 @@ name: Build Simple Deflicker Installers
 on:
   push:
     branches: [ main, master ]
+    paths-ignore:
+      - 'README.md'
+      - 'LICENSE'
   pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'LICENSE'
   workflow_dispatch:
 
 permissions:
@@ -15,7 +21,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Fetch minimal OpenCV 4.10.0 source
         run: |
@@ -63,7 +69,7 @@ jobs:
           ofx_plugin/installers/build_macos_pkg.sh dist-macos/SimpleDeflicker.ofx.bundle ofx_plugin/dist
 
       - name: Upload macOS Universal installer (.pkg)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: SimpleDeflicker-macOS
           path: ofx_plugin/dist/SimpleDeflicker-macOS.pkg
@@ -73,7 +79,7 @@ jobs:
     runs-on: windows-2022
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Fetch minimal OpenCV 4.10.0 source
         shell: bash
@@ -103,7 +109,7 @@ jobs:
           Get-Item ofx_plugin/dist/SimpleDeflicker-Windows-Setup.exe
 
       - name: Upload Windows Setup installer (.exe)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: SimpleDeflicker-Windows
           path: ofx_plugin/dist/SimpleDeflicker-Windows-Setup.exe
@@ -113,7 +119,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Fetch minimal OpenCV 4.10.0 source
         run: |
@@ -137,7 +143,7 @@ jobs:
           ofx_plugin/installers/build_linux_tarball.sh ofx_plugin/build/SimpleDeflicker.ofx.bundle ofx_plugin/dist
 
       - name: Upload Linux installer archive (.tar.gz)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: SimpleDeflicker-Linux
           path: ofx_plugin/dist/SimpleDeflicker-Linux.tar.gz
@@ -149,7 +155,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Download all 3 OS installers
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: release-files
           merge-multiple: true
