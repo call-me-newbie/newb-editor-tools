@@ -171,6 +171,41 @@ else()
     target_compile_options(outline_core PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
 endif()
 
+set(SHOWCASE_CORE_SOURCES
+    src/showcase_core.cpp
+    src/showcase_core.hpp
+    src/showcase_opencl.cpp
+    src/showcase_opencl.hpp
+)
+if(APPLE)
+    list(APPEND SHOWCASE_CORE_SOURCES
+        src/showcase_metal.mm
+        src/showcase_metal.hpp
+    )
+    set_source_files_properties(src/showcase_metal.mm PROPERTIES
+        COMPILE_FLAGS "-fobjc-arc"
+    )
+endif()
+
+add_library(showcase_core STATIC ${SHOWCASE_CORE_SOURCES})
+target_include_directories(showcase_core PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    ${DEFLICKER_OPENCV_INCLUDES}
+)
+target_link_libraries(showcase_core PUBLIC ${DEFLICKER_OPENCV_LIBS})
+if(APPLE)
+    target_link_libraries(showcase_core PUBLIC "-framework Metal" "-framework Foundation")
+elseif(UNIX)
+    target_link_libraries(showcase_core PUBLIC ${CMAKE_DL_LIBS})
+endif()
+
+if(MSVC)
+    target_compile_definitions(showcase_core PUBLIC NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(showcase_core PRIVATE /O2 /W3)
+else()
+    target_compile_options(showcase_core PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
+endif()
+
 # ---------------------------------------------------------------------------
 # OpenFX Bundle Target (OS-Universal Standard Layout)
 #   Newb Editor Tools.ofx.bundle/Contents/
@@ -207,12 +242,13 @@ add_library(NewbEditorTools MODULE
     src/plugin_registry.cpp
     src/ofx_plugin.cpp
     src/outline_ofx.cpp
+    src/showcase_ofx.cpp
 )
 target_include_directories(NewbEditorTools PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/openfx/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
-target_link_libraries(NewbEditorTools PRIVATE deflicker_core outline_core)
+target_link_libraries(NewbEditorTools PRIVATE deflicker_core outline_core showcase_core)
 
 set_target_properties(NewbEditorTools PROPERTIES
     PREFIX ""
@@ -255,6 +291,7 @@ endif()
 # Bundle standard OpenFX plugin icons in Contents/Resources/<pluginIdentifier>.png
 set(OFX_DEFLICKER_ICON_SRC "${CMAKE_CURRENT_SOURCE_DIR}/installers/assets/icon_128.png")
 set(OFX_OUTLINE_ICON_SRC "${CMAKE_CURRENT_SOURCE_DIR}/installers/assets/icon_outline_128.png")
+set(OFX_SHOWCASE_ICON_SRC "${CMAKE_CURRENT_SOURCE_DIR}/installers/assets/icon_showcase_128.png")
 add_custom_command(TARGET NewbEditorTools POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${OFX_BUNDLE_ROOT}/Contents/Resources"
     COMMENT "Preparing OpenFX plugin Resources directory"
@@ -273,6 +310,14 @@ if(EXISTS "${OFX_OUTLINE_ICON_SRC}")
             "${OFX_OUTLINE_ICON_SRC}"
             "${OFX_BUNDLE_ROOT}/Contents/Resources/org.newbeditortools.ofx.SimpleOutlineFill.png"
         COMMENT "Copying Simple Outline & Fill OpenFX icon into bundle Resources"
+    )
+endif()
+if(EXISTS "${OFX_SHOWCASE_ICON_SRC}")
+    add_custom_command(TARGET NewbEditorTools POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${OFX_SHOWCASE_ICON_SRC}"
+            "${OFX_BUNDLE_ROOT}/Contents/Resources/org.newbeditortools.ofx.SimpleShowcase.png"
+        COMMENT "Copying Simple Showcase OpenFX icon into bundle Resources"
     )
 endif()
 
@@ -298,7 +343,7 @@ if(BUILD_OFX_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_BINARY_DIR}"
     )
-    target_link_libraries(test_ofx PRIVATE deflicker_core outline_core)
+    target_link_libraries(test_ofx PRIVATE deflicker_core outline_core showcase_core)
     if(UNIX AND NOT APPLE)
         target_link_libraries(test_ofx PRIVATE dl)
     endif()

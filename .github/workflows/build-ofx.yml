@@ -61,6 +61,8 @@ jobs:
              "dist-macos/$BUNDLE/Contents/Resources/org.simpledeflicker.ofx.SimpleDeflicker.png"
           cp ofx_plugin/installers/assets/icon_outline_128.png \
              "dist-macos/$BUNDLE/Contents/Resources/org.newbeditortools.ofx.SimpleOutlineFill.png"
+          cp ofx_plugin/installers/assets/icon_showcase_128.png \
+             "dist-macos/$BUNDLE/Contents/Resources/org.newbeditortools.ofx.SimpleShowcase.png"
           lipo -create \
             "ofx_plugin/build-arm64/$BUNDLE/Contents/MacOS/$BIN" \
             "ofx_plugin/build-x86_64/$BUNDLE/Contents/MacOS/$BIN" \
@@ -175,6 +177,7 @@ jobs:
             Free GPU-accelerated OpenFX plugin suite for DaVinci Resolve Free and Studio:
             - **Simple Deflicker:** removes LED, fairy-light, and fluorescent flicker while keeping footage sharp
             - **Simple Outline & Fill:** animates any Text+, PNG logo, or JPG image by drawing its outlines first and then filling it with color (zero keyframes)
+            - **Simple Showcase:** frames any video, YouTube screen recording, article, or website in a floating rounded card over your video with templates, smooth animations, motion blur, 3D tilt, and background dimming
 
             Download the installer for your OS below, run it, and restart DaVinci Resolve:
             - **macOS (Apple Silicon & Intel, macOS 12+):** `NewbEditorTools-macOS.pkg`

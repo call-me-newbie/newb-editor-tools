@@ -30,6 +30,13 @@ Animates any **Text+**, transparent **PNG** logo, line drawing, or solid-backgro
 
 <br clear="left"/>
 
+### 3. Simple Showcase
+<img src="ofx_plugin/installers/assets/icon_showcase_128.png" width="44" height="44" align="left" alt="Simple Showcase Icon">
+
+Turns any video, YouTube screen recording, article, or website clip into a polished floating showcase card over your main video with 1-click templates, rounded corners, customizable borders, soft drop shadow, smooth slide or pop animations with motion blur, subtle 3D tilt, slow zoom toggle, edge cropping, and adjustable background dimming.
+
+<br clear="left"/>
+
 ---
 
 ## Download & Install
@@ -68,6 +75,17 @@ Open **Effects -> Open FX -> Newb Editor Tools** (works on the **Edit**, **Color
    - **`Outline Width`** (`0.5` to `15.0`, default `1.0`): thickness of the animated outline stroke.
    - **`Outline Color`:** **`Match Original`** *(default)* traces each shape in its own color, or pick **`Custom Color`**.
    - **`Remove Background`:** **`Off`** *(default)* keeps PNG or Text+ transparency. **`All Matching Color (Best for Text)`** removes any solid background color including inside letter gaps like P, B, and a. **`Outer Only (Keep Inner Shapes)`** removes only the outer background so inner shapes of the same color stay intact (like the white play triangle inside a YouTube logo on a white JPG).
+
+### Simple Showcase
+1. Drag **Simple Showcase** onto any video clip, screen recording, article, or website screenshot placed above your main video. It automatically frames your clip in a floating rounded card over a dimmed transparent background with soft shadow and smooth entrance and exit animations with zero keyframes.
+2. Controls in the Inspector:
+   - **`Template`:** 1-click starting styles for **`Videos`** *(default)* and **`Websites`** (with `-8` degree 3D tilt). Every control below remains fully adjustable afterwards.
+   - **`Animation Type` & `Animation`:** Choose **`Slide Up`**, **`Slide Left`**, **`Slide Right`**, **`Pop & Scale`**, **`Outline & Fill`** (traces the rounded frame border first, then smoothly fills the card), or **`None`**, and apply it **`In & Out`**, **`In Only`**, or **`Out Only`**.
+   - **`Duration (Seconds)` & `Motion Blur`:** Control entrance and exit speed (`0.10` to `10.0` seconds, default `0.5`) and cinematic motion blur (`0.0` to `1.0`).
+   - **`Card Size (%)`, `Rounded Corners`, `Border Width`, & `Border Color`:** Style the floating showcase card (`Border Width` `0.0` to `20.0`, default `5.0`) while keeping a natural soft drop shadow always active behind it.
+   - **`Background Dim (%)`:** Darkens the video underneath (`0%` fully clear to `100%` solid black, default `75%`).
+   - **`3D Tilt` & `Slow Zoom`:** Add subtle left or right 3D perspective angle and toggle gentle continuous zoom-in on or off.
+   - **`Crop Edges`:** Collapsible top, bottom, left, and right edge trimmers to hide browser tabs, docks, or scrollbars (pre-filled automatically by the `Videos` and `Websites` templates).
 
 ---
 
