@@ -1,5 +1,5 @@
 ; Inno Setup script for Simple Deflicker (DaVinci Resolve Free/Studio OFX Plugin)
-; Builds a single-file Windows 64-bit installer: SimpleDeflicker-Windows-Setup.exe
+; Builds a single-file Windows 64-bit installer: SimpleDeflicker-Windows.exe
 ; Streamlined flow: Welcome -> Install -> Done
 ; Installs to: C:\Program Files\Common Files\OFX\Plugins\Newb Editor Tools.ofx.bundle
 
@@ -28,7 +28,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 OutputDir={#OutputDir}
-OutputBaseFilename=SimpleDeflicker-Windows-Setup
+OutputBaseFilename=SimpleDeflicker-Windows
 SetupIconFile=assets\SimpleDeflicker.ico
 UninstallDisplayIcon={app}\SimpleDeflicker.ico
 Compression=lzma2/ultra64

@@ -21,7 +21,7 @@ Click the installer for your operating system below (or visit the [Releases page
 | Operating System | Direct Download | Installs To |
 | :--- | :--- | :--- |
 | **macOS** *(Apple Silicon & Intel, macOS 12+)* | [**SimpleDeflicker-macOS.pkg**](https://github.com/call-me-newbie/simple-deflicker/releases/latest/download/SimpleDeflicker-macOS.pkg) *(double-click)* | `/Library/OFX/Plugins/Newb Editor Tools.ofx.bundle` |
-| **Windows** *(64-bit)* | [**SimpleDeflicker-Windows-Setup.exe**](https://github.com/call-me-newbie/simple-deflicker/releases/latest/download/SimpleDeflicker-Windows-Setup.exe) *(double-click)* | `C:\Program Files\Common Files\OFX\Plugins\Newb Editor Tools.ofx.bundle` |
+| **Windows** *(64-bit)* | [**SimpleDeflicker-Windows.exe**](https://github.com/call-me-newbie/simple-deflicker/releases/latest/download/SimpleDeflicker-Windows.exe) *(double-click)* | `C:\Program Files\Common Files\OFX\Plugins\Newb Editor Tools.ofx.bundle` |
 | **Linux** *(64-bit)* | [**SimpleDeflicker-Linux.tar.gz**](https://github.com/call-me-newbie/simple-deflicker/releases/latest/download/SimpleDeflicker-Linux.tar.gz) *(extract & run `./install_linux.sh`)* | `/usr/OFX/Plugins/Newb Editor Tools.ofx.bundle` |
 
 > **First-run security note (unsigned free plugin):**

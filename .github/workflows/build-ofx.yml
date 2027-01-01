@@ -106,13 +106,13 @@ jobs:
             $iscc = (Get-Command ISCC.exe).Source
           }
           & $iscc ofx_plugin/installers/build_windows_installer.iss
-          Get-Item ofx_plugin/dist/SimpleDeflicker-Windows-Setup.exe
+          Get-Item ofx_plugin/dist/SimpleDeflicker-Windows.exe
 
       - name: Upload Windows Setup installer (.exe)
         uses: actions/upload-artifact@v6
         with:
           name: SimpleDeflicker-Windows
-          path: ofx_plugin/dist/SimpleDeflicker-Windows-Setup.exe
+          path: ofx_plugin/dist/SimpleDeflicker-Windows.exe
 
   build-linux-tarball:
     name: Linux 64-bit (.tar.gz)
@@ -174,7 +174,7 @@ jobs:
 
             Download the installer for your OS below, run it, and restart DaVinci Resolve:
             - **macOS (Apple Silicon & Intel, macOS 12+):** `SimpleDeflicker-macOS.pkg`
-            - **Windows (64-bit):** `SimpleDeflicker-Windows-Setup.exe`
+            - **Windows (64-bit):** `SimpleDeflicker-Windows.exe`
             - **Linux (64-bit):** `SimpleDeflicker-Linux.tar.gz`
           files: |
             release-files/*
