@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Build a single-file, Universal (Apple Silicon + Intel) macOS .pkg installer
-# for Simple Deflicker OFX. Installs to /Library/OFX/Plugins/Newb Editor Tools.ofx.bundle.
+# for Newb Editor Tools OFX. Installs to /Library/OFX/Plugins/Newb Editor Tools.ofx.bundle.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 OFX_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -14,15 +14,15 @@ if [ ! -d "$BUNDLE_SRC" ] && [ -d "$OFX_DIR/build/$BUNDLE_NAME" ]; then
     BUNDLE_SRC="$OFX_DIR/build/$BUNDLE_NAME"
 fi
 OUT_DIR="${2:-$OFX_DIR/dist}"
-OUT_PKG="$OUT_DIR/SimpleDeflicker-macOS.pkg"
-PKG_VERSION="1.0.0"
+OUT_PKG="$OUT_DIR/NewbEditorTools-macOS.pkg"
+PKG_VERSION="2.0.0"
 
 if [ ! -d "$BUNDLE_SRC" ]; then
     echo "Error: Bundle not found at $BUNDLE_SRC"
     exit 1
 fi
 
-WORK_DIR="$(mktemp -d /tmp/simpledeflicker-pkg.XXXXXX)"
+WORK_DIR="$(mktemp -d /tmp/newbeditortools-pkg.XXXXXX)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 STAGE_ROOT="$WORK_DIR/root"
@@ -50,13 +50,14 @@ if /usr/libexec/PlistBuddy -c "Print :0" "$WORK_DIR/component.plist" >/dev/null 
         || /usr/libexec/PlistBuddy -c "Add :0:BundleOverwriteAction string upgrade" "$WORK_DIR/component.plist"
 fi
 
-# Pre-install script cleanly removes any older Simple Deflicker bundle before upgrading
+# Pre-install script cleanly removes any older plugin bundles before upgrading
 cat > "$STAGE_SCRIPTS/preinstall" <<'EOF'
 #!/bin/bash
 set -euo pipefail
 PLUGINS_DIR="/Library/OFX/Plugins"
 mkdir -p "$PLUGINS_DIR"
 rm -rf "$PLUGINS_DIR/SimpleDeflicker.ofx.bundle"
+rm -rf "$PLUGINS_DIR/Simple Outline & Fill.ofx.bundle"
 rm -rf "$PLUGINS_DIR/Newb Editor Tools.ofx.bundle"
 exit 0
 EOF
@@ -129,12 +130,12 @@ cat > "$STAGE_RES/welcome.html" <<'EOF'
 </style>
 </head>
 <body>
-  <h2>Simple Deflicker for DaVinci Resolve</h2>
-  <p>Installs the free <b>Simple Deflicker</b> OpenFX plugin for removing LED, fairy-light, and fluorescent flicker while keeping your footage sharp.</p>
+  <h2>Newb Editor Tools for DaVinci Resolve</h2>
+  <p>Installs the free <b>Newb Editor Tools</b> OpenFX plugin suite for DaVinci Resolve:</p>
   <ul>
-    <li>Works in <b>DaVinci Resolve Free</b> and <b>DaVinci Resolve Studio</b></li>
-    <li>Native <b>Apple Metal</b> GPU acceleration (Apple Silicon &amp; Intel, macOS 12+)</li>
-    <li>Self-contained with no extra libraries or accounts required</li>
+    <li><b>Simple Deflicker:</b> removes LED, fairy-light, and fluorescent flicker while keeping footage sharp</li>
+    <li><b>Simple Outline &amp; Fill:</b> animates any Text+, logo, or image by drawing its outlines first and then filling it with color</li>
+    <li>Works in <b>DaVinci Resolve Free</b> and <b>DaVinci Resolve Studio</b> with native <b>Apple Metal</b> GPU acceleration (Apple Silicon &amp; Intel, macOS 12+)</li>
   </ul>
   <div class="note">
     <b>Install location:</b><br>
@@ -188,8 +189,8 @@ cat > "$STAGE_RES/conclusion.html" <<'EOF'
   <h2>You're All Set</h2>
   <ol>
     <li><b>Restart DaVinci Resolve</b> if it is currently open.</li>
-    <li>Open <b>Effects &rarr; Open FX &rarr; Newb Editor Tools &rarr; Simple Deflicker</b> (on the Edit, Color, or Fusion page).</li>
-    <li>Drag <b>Simple Deflicker</b> onto a flickering clip. It works automatically, or you can switch <b>Flicker Mode</b> to <b>Heavy</b> if stubborn flicker remains.</li>
+    <li>Open <b>Effects &rarr; Open FX &rarr; Newb Editor Tools</b> (on the Edit, Color, or Fusion page).</li>
+    <li>Drag <b>Simple Deflicker</b> or <b>Simple Outline &amp; Fill</b> onto any clip, Text+, logo, or image.</li>
   </ol>
   <div class="uninstall">
     <b>To uninstall later, delete:</b><br>
@@ -200,12 +201,12 @@ cat > "$STAGE_RES/conclusion.html" <<'EOF'
 EOF
 
 # 1. Build component package
-COMPONENT_PKG="$WORK_DIR/SimpleDeflicker-component.pkg"
+COMPONENT_PKG="$WORK_DIR/NewbEditorTools-component.pkg"
 pkgbuild \
     --root "$STAGE_ROOT" \
     --component-plist "$WORK_DIR/component.plist" \
     --scripts "$STAGE_SCRIPTS" \
-    --identifier "org.simpledeflicker.ofx.pkg" \
+    --identifier "org.newbeditortools.ofx.pkg" \
     --version "$PKG_VERSION" \
     --install-location "/Library/OFX/Plugins" \
     --ownership recommended \
@@ -215,7 +216,7 @@ pkgbuild \
 cat > "$WORK_DIR/distribution.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-    <title>Simple Deflicker</title>${BG_XML}
+    <title>Newb Editor Tools</title>${BG_XML}
     <welcome file="welcome.html" mime-type="text/html"/>
     <conclusion file="conclusion.html" mime-type="text/html"/>
     <options customize="never" require-scripts="false" hostArchitectures="x86_64,arm64"/>
@@ -227,14 +228,14 @@ cat > "$WORK_DIR/distribution.xml" <<EOF
     </volume-check>
     <choices-outline>
         <line choice="default">
-            <line choice="org.simpledeflicker.ofx.pkg"/>
+            <line choice="org.newbeditortools.ofx.pkg"/>
         </line>
     </choices-outline>
     <choice id="default"/>
-    <choice id="org.simpledeflicker.ofx.pkg" visible="false">
-        <pkg-ref id="org.simpledeflicker.ofx.pkg"/>
+    <choice id="org.newbeditortools.ofx.pkg" visible="false">
+        <pkg-ref id="org.newbeditortools.ofx.pkg"/>
     </choice>
-    <pkg-ref id="org.simpledeflicker.ofx.pkg" version="${PKG_VERSION}" onConclusion="none">SimpleDeflicker-component.pkg</pkg-ref>
+    <pkg-ref id="org.newbeditortools.ofx.pkg" version="${PKG_VERSION}" onConclusion="none">NewbEditorTools-component.pkg</pkg-ref>
 </installer-gui-script>
 EOF
 

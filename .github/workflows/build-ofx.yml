@@ -1,4 +1,4 @@
-name: Build Simple Deflicker Installers
+name: Build Newb Editor Tools Installers
 
 on:
   workflow_dispatch:
@@ -33,7 +33,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
-          cmake --build ofx_plugin/build-arm64 --target SimpleDeflicker test_ofx --parallel
+          cmake --build ofx_plugin/build-arm64 --target NewbEditorTools test_ofx --parallel
           ./ofx_plugin/build-arm64/bin/test_ofx
 
       - name: Build macOS x86_64 slice (Intel Mac support)
@@ -47,7 +47,7 @@ jobs:
             -DCPU_BASELINE=SSE3 \
             -DCPU_DISPATCH=AVX,AVX2 \
             -DBUILD_OFX_TESTS=OFF
-          cmake --build ofx_plugin/build-x86_64 --target SimpleDeflicker --parallel
+          cmake --build ofx_plugin/build-x86_64 --target NewbEditorTools --parallel
 
       - name: Merge arm64 + x86_64 and build Universal .pkg installer
         run: |
@@ -59,6 +59,8 @@ jobs:
              "dist-macos/$BUNDLE/Contents/Info.plist"
           cp ofx_plugin/installers/assets/icon_128.png \
              "dist-macos/$BUNDLE/Contents/Resources/org.simpledeflicker.ofx.SimpleDeflicker.png"
+          cp ofx_plugin/installers/assets/icon_outline_128.png \
+             "dist-macos/$BUNDLE/Contents/Resources/org.newbeditortools.ofx.SimpleOutlineFill.png"
           lipo -create \
             "ofx_plugin/build-arm64/$BUNDLE/Contents/MacOS/$BIN" \
             "ofx_plugin/build-x86_64/$BUNDLE/Contents/MacOS/$BIN" \
@@ -71,8 +73,8 @@ jobs:
       - name: Upload macOS Universal installer (.pkg)
         uses: actions/upload-artifact@v6
         with:
-          name: SimpleDeflicker-macOS
-          path: ofx_plugin/dist/SimpleDeflicker-macOS.pkg
+          name: NewbEditorTools-macOS
+          path: ofx_plugin/dist/NewbEditorTools-macOS.pkg
 
   build-windows-setup:
     name: Windows 64-bit (.exe)
@@ -91,7 +93,7 @@ jobs:
       - name: Configure & Build Win64 OFX
         run: |
           cmake -S ofx_plugin -B ofx_plugin/build -A x64
-          cmake --build ofx_plugin/build --config Release --target SimpleDeflicker test_ofx --parallel
+          cmake --build ofx_plugin/build --config Release --target NewbEditorTools test_ofx --parallel
 
       - name: Run standalone verification tests
         shell: bash
@@ -106,13 +108,13 @@ jobs:
             $iscc = (Get-Command ISCC.exe).Source
           }
           & $iscc ofx_plugin/installers/build_windows_installer.iss
-          Get-Item ofx_plugin/dist/SimpleDeflicker-Windows.exe
+          Get-Item ofx_plugin/dist/NewbEditorTools-Windows.exe
 
       - name: Upload Windows Setup installer (.exe)
         uses: actions/upload-artifact@v6
         with:
-          name: SimpleDeflicker-Windows
-          path: ofx_plugin/dist/SimpleDeflicker-Windows.exe
+          name: NewbEditorTools-Windows
+          path: ofx_plugin/dist/NewbEditorTools-Windows.exe
 
   build-linux-tarball:
     name: Linux 64-bit (.tar.gz)
@@ -130,7 +132,7 @@ jobs:
       - name: Configure & Build Linux x86-64 OFX
         run: |
           cmake -S ofx_plugin -B ofx_plugin/build -DCMAKE_BUILD_TYPE=Release
-          cmake --build ofx_plugin/build --target SimpleDeflicker test_ofx --parallel
+          cmake --build ofx_plugin/build --target NewbEditorTools test_ofx --parallel
 
       - name: Run standalone verification tests & check dependencies
         run: |
@@ -145,8 +147,8 @@ jobs:
       - name: Upload Linux installer archive (.tar.gz)
         uses: actions/upload-artifact@v6
         with:
-          name: SimpleDeflicker-Linux
-          path: ofx_plugin/dist/SimpleDeflicker-Linux.tar.gz
+          name: NewbEditorTools-Linux
+          path: ofx_plugin/dist/NewbEditorTools-Linux.tar.gz
 
   publish-release:
     name: Update GitHub Release
@@ -167,14 +169,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Simple Deflicker
+          name: Newb Editor Tools
           make_latest: true
           body: |
-            Free GPU-accelerated LED and fairy-light deflicker OpenFX plugin for DaVinci Resolve Free and Studio.
+            Free GPU-accelerated OpenFX plugin suite for DaVinci Resolve Free and Studio:
+            - **Simple Deflicker:** removes LED, fairy-light, and fluorescent flicker while keeping footage sharp
+            - **Simple Outline & Fill:** animates any Text+, PNG logo, or JPG image by drawing its outlines first and then filling it with color (zero keyframes)
 
             Download the installer for your OS below, run it, and restart DaVinci Resolve:
-            - **macOS (Apple Silicon & Intel, macOS 12+):** `SimpleDeflicker-macOS.pkg`
-            - **Windows (64-bit):** `SimpleDeflicker-Windows.exe`
-            - **Linux (64-bit):** `SimpleDeflicker-Linux.tar.gz`
+            - **macOS (Apple Silicon & Intel, macOS 12+):** `NewbEditorTools-macOS.pkg`
+            - **Windows (64-bit):** `NewbEditorTools-Windows.exe`
+            - **Linux (64-bit):** `NewbEditorTools-Linux.tar.gz`
           files: |
             release-files/*

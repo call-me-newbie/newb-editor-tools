@@ -1,9 +1,9 @@
-; Inno Setup script for Simple Deflicker (DaVinci Resolve Free/Studio OFX Plugin)
-; Builds a single-file Windows 64-bit installer: SimpleDeflicker-Windows.exe
+; Inno Setup script for Newb Editor Tools (DaVinci Resolve Free/Studio OFX Suite)
+; Builds a single-file Windows 64-bit installer: NewbEditorTools-Windows.exe
 ; Streamlined flow: Welcome -> Install -> Done
 ; Installs to: C:\Program Files\Common Files\OFX\Plugins\Newb Editor Tools.ofx.bundle
 
-#define MyAppName "Simple Deflicker"
+#define MyAppName "Newb Editor Tools"
 #define MyAppPublisher "Newb Editor Tools"
 #define MyAppVersion "2.0"
 
@@ -28,27 +28,28 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 OutputDir={#OutputDir}
-OutputBaseFilename=SimpleDeflicker-Windows
-SetupIconFile=assets\SimpleDeflicker.ico
-UninstallDisplayIcon={app}\SimpleDeflicker.ico
+OutputBaseFilename=NewbEditorTools-Windows
+SetupIconFile=assets\NewbEditorTools.ico
+UninstallDisplayIcon={app}\NewbEditorTools.ico
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-UninstallDisplayName={#MyAppName} (DaVinci Resolve OFX Plugin)
+UninstallDisplayName={#MyAppName} (DaVinci Resolve OFX Plugins)
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 WelcomeLabel1=Install {#MyAppName}
-WelcomeLabel2=This will install {#MyAppName}, a free OpenFX plugin for DaVinci Resolve Free and Studio that removes LED and fairy-light flicker while keeping your footage sharp.%n%nClick Next to install.
-FinishedLabel=Simple Deflicker has been installed.%n%nNext steps:%n1. Restart DaVinci Resolve if it is currently open.%n2. Go to Effects > Open FX > Newb Editor Tools > Simple Deflicker.%n3. Drag Simple Deflicker onto any flickering clip.
+WelcomeLabel2=This will install {#MyAppName}, a free OpenFX plugin suite for DaVinci Resolve Free and Studio including Simple Deflicker and Simple Outline & Fill.%n%nClick Next to install.
+FinishedLabel=Newb Editor Tools has been installed.%n%nNext steps:%n1. Restart DaVinci Resolve if it is currently open.%n2. Go to Effects > Open FX > Newb Editor Tools.%n3. Drag Simple Deflicker or Simple Outline & Fill onto any clip.
 
 [InstallDelete]
-; Clean out any previous installation cleanly before copying the updated bundle
+; Clean out any previous installations cleanly before copying the updated bundle
 Type: filesandordirs; Name: "{commoncf64}\OFX\Plugins\SimpleDeflicker.ofx.bundle"
+Type: filesandordirs; Name: "{commoncf64}\OFX\Plugins\Simple Outline & Fill.ofx.bundle"
 Type: filesandordirs; Name: "{app}"
 
 [Files]
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "assets\SimpleDeflicker.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "assets\NewbEditorTools.ico"; DestDir: "{app}"; Flags: ignoreversion

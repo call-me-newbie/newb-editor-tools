@@ -7,7 +7,7 @@
     <key>CFBundleExecutable</key>
     <string>Newb Editor Tools.ofx</string>
     <key>CFBundleIdentifier</key>
-    <string>org.simpledeflicker.ofx</string>
+    <string>org.newbeditortools.ofx</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>

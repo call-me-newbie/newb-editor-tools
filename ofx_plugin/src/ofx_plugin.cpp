@@ -658,14 +658,6 @@ OfxPlugin gPlugin = {
 
 } // namespace
 
-extern "C" {
-
-OFX_EXPORT_API int OfxGetNumberOfPlugins(void) {
-    return 1;
+OfxPlugin* getDeflickerPlugin() {
+    return &gPlugin;
 }
-
-OFX_EXPORT_API OfxPlugin* OfxGetPlugin(int nth) {
-    return (nth == 0) ? &gPlugin : nullptr;
-}
-
-} // extern "C"

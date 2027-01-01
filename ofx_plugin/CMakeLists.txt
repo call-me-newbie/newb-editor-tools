@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 if(APPLE AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS deployment version")
 endif()
-project(SimpleDeflickerOFX VERSION 2.0.0 LANGUAGES C CXX)
+project(NewbEditorToolsOFX VERSION 2.0.0 LANGUAGES C CXX)
 if(APPLE)
     enable_language(OBJCXX)
 endif()
@@ -99,7 +99,7 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------
-# Core algorithm library (shared between OFX plugin and standalone tests)
+# Core algorithm libraries (shared between OFX suite and standalone tests)
 # ---------------------------------------------------------------------------
 set(DEFLICKER_CORE_SOURCES
     src/deflicker_core.cpp
@@ -136,6 +136,41 @@ else()
     target_compile_options(deflicker_core PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
 endif()
 
+set(OUTLINE_CORE_SOURCES
+    src/outline_core.cpp
+    src/outline_core.hpp
+    src/outline_opencl.cpp
+    src/outline_opencl.hpp
+)
+if(APPLE)
+    list(APPEND OUTLINE_CORE_SOURCES
+        src/outline_metal.mm
+        src/outline_metal.hpp
+    )
+    set_source_files_properties(src/outline_metal.mm PROPERTIES
+        COMPILE_FLAGS "-fobjc-arc"
+    )
+endif()
+
+add_library(outline_core STATIC ${OUTLINE_CORE_SOURCES})
+target_include_directories(outline_core PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    ${DEFLICKER_OPENCV_INCLUDES}
+)
+target_link_libraries(outline_core PUBLIC ${DEFLICKER_OPENCV_LIBS})
+if(APPLE)
+    target_link_libraries(outline_core PUBLIC "-framework Metal" "-framework Foundation")
+elseif(UNIX)
+    target_link_libraries(outline_core PUBLIC ${CMAKE_DL_LIBS})
+endif()
+
+if(MSVC)
+    target_compile_definitions(outline_core PUBLIC NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(outline_core PRIVATE /O2 /W3)
+else()
+    target_compile_options(outline_core PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
+endif()
+
 # ---------------------------------------------------------------------------
 # OpenFX Bundle Target (OS-Universal Standard Layout)
 #   Newb Editor Tools.ofx.bundle/Contents/
@@ -168,16 +203,18 @@ set(OFX_BUNDLE_ROOT "${CMAKE_CURRENT_BINARY_DIR}/${OFX_BUNDLE_NAME}.ofx.bundle")
 set(OFX_BUNDLE_BIN_DIR "${OFX_BUNDLE_ROOT}/Contents/${OFX_ARCH_DIR}")
 set(OFX_BINARY_FILE "${OFX_BUNDLE_BIN_DIR}/${OFX_BUNDLE_NAME}.ofx")
 
-add_library(SimpleDeflicker MODULE
+add_library(NewbEditorTools MODULE
+    src/plugin_registry.cpp
     src/ofx_plugin.cpp
+    src/outline_ofx.cpp
 )
-target_include_directories(SimpleDeflicker PRIVATE
+target_include_directories(NewbEditorTools PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/openfx/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
-target_link_libraries(SimpleDeflicker PRIVATE deflicker_core)
+target_link_libraries(NewbEditorTools PRIVATE deflicker_core outline_core)
 
-set_target_properties(SimpleDeflicker PROPERTIES
+set_target_properties(NewbEditorTools PROPERTIES
     PREFIX ""
     OUTPUT_NAME "${OFX_BUNDLE_NAME}"
     SUFFIX ".ofx"
@@ -187,16 +224,16 @@ set_target_properties(SimpleDeflicker PROPERTIES
 
 # Handle multi-config generators (Visual Studio / Xcode) so binary lands cleanly in Contents/<Arch>/
 foreach(CFG DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
-    set_target_properties(SimpleDeflicker PROPERTIES
+    set_target_properties(NewbEditorTools PROPERTIES
         LIBRARY_OUTPUT_DIRECTORY_${CFG} "${OFX_BUNDLE_BIN_DIR}"
         RUNTIME_OUTPUT_DIRECTORY_${CFG} "${OFX_BUNDLE_BIN_DIR}"
     )
 endforeach()
 
 if(APPLE)
-    target_compile_options(SimpleDeflicker PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
+    target_compile_options(NewbEditorTools PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
     # Hide statically-linked OpenCV symbols so they never clash with DaVinci Resolve's internal OpenCV!
-    target_link_options(SimpleDeflicker PRIVATE
+    target_link_options(NewbEditorTools PRIVATE
         -Wl,-exported_symbol,_OfxGetNumberOfPlugins
         -Wl,-exported_symbol,_OfxGetPlugin
     )
@@ -206,24 +243,36 @@ if(APPLE)
         @ONLY
     )
 elseif(WIN32)
-    target_compile_options(SimpleDeflicker PRIVATE /O2 /W3)
+    target_compile_options(NewbEditorTools PRIVATE /O2 /W3)
 else()
-    target_compile_options(SimpleDeflicker PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
+    target_compile_options(NewbEditorTools PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
     # Hide internal OpenCV symbols on Linux as well so they never collide with Resolve's libs
-    target_link_options(SimpleDeflicker PRIVATE
+    target_link_options(NewbEditorTools PRIVATE
         -Wl,--exclude-libs,ALL
     )
 endif()
 
-# Bundle standard OpenFX plugin icon in Contents/Resources/<pluginIdentifier>.png
-set(OFX_ICON_SRC "${CMAKE_CURRENT_SOURCE_DIR}/installers/assets/icon_128.png")
-if(EXISTS "${OFX_ICON_SRC}")
-    add_custom_command(TARGET SimpleDeflicker POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${OFX_BUNDLE_ROOT}/Contents/Resources"
+# Bundle standard OpenFX plugin icons in Contents/Resources/<pluginIdentifier>.png
+set(OFX_DEFLICKER_ICON_SRC "${CMAKE_CURRENT_SOURCE_DIR}/installers/assets/icon_128.png")
+set(OFX_OUTLINE_ICON_SRC "${CMAKE_CURRENT_SOURCE_DIR}/installers/assets/icon_outline_128.png")
+add_custom_command(TARGET NewbEditorTools POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${OFX_BUNDLE_ROOT}/Contents/Resources"
+    COMMENT "Preparing OpenFX plugin Resources directory"
+)
+if(EXISTS "${OFX_DEFLICKER_ICON_SRC}")
+    add_custom_command(TARGET NewbEditorTools POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${OFX_ICON_SRC}"
+            "${OFX_DEFLICKER_ICON_SRC}"
             "${OFX_BUNDLE_ROOT}/Contents/Resources/org.simpledeflicker.ofx.SimpleDeflicker.png"
-        COMMENT "Copying OpenFX plugin icon into bundle Resources"
+        COMMENT "Copying Simple Deflicker OpenFX icon into bundle Resources"
+    )
+endif()
+if(EXISTS "${OFX_OUTLINE_ICON_SRC}")
+    add_custom_command(TARGET NewbEditorTools POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${OFX_OUTLINE_ICON_SRC}"
+            "${OFX_BUNDLE_ROOT}/Contents/Resources/org.newbeditortools.ofx.SimpleOutlineFill.png"
+        COMMENT "Copying Simple Outline & Fill OpenFX icon into bundle Resources"
     )
 endif()
 
@@ -249,7 +298,7 @@ if(BUILD_OFX_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_BINARY_DIR}"
     )
-    target_link_libraries(test_ofx PRIVATE deflicker_core)
+    target_link_libraries(test_ofx PRIVATE deflicker_core outline_core)
     if(UNIX AND NOT APPLE)
         target_link_libraries(test_ofx PRIVATE dl)
     endif()

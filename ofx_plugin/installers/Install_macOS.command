@@ -16,15 +16,16 @@ if [ ! -d "$BUNDLE_SRC" ]; then
 fi
 
 DEST_DIR="/Library/OFX/Plugins"
-echo "Installing Simple Deflicker for macOS..."
+echo "Installing Newb Editor Tools for macOS..."
 sudo mkdir -p "$DEST_DIR"
 sudo rm -rf "$DEST_DIR/SimpleDeflicker.ofx.bundle"
+sudo rm -rf "$DEST_DIR/Simple Outline & Fill.ofx.bundle"
 sudo rm -rf "$DEST_DIR/$BUNDLE_NAME"
 sudo cp -R "$BUNDLE_SRC" "$DEST_DIR/"
 sudo xattr -dr com.apple.quarantine "$DEST_DIR/$BUNDLE_NAME" 2>/dev/null || true
 
 echo ""
 echo "Installed to $DEST_DIR/$BUNDLE_NAME"
-echo "Restart DaVinci Resolve and find it under: Effects -> Open FX -> Newb Editor Tools -> Simple Deflicker"
+echo "Restart DaVinci Resolve and find your plugins under: Effects -> Open FX -> Newb Editor Tools"
 read -n 1 -s -r -p "Press any key to close..."
 echo ""

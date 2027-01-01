@@ -14,12 +14,13 @@ if [ ! -d "$BUNDLE_SRC" ]; then
 fi
 
 DEST_DIR="/usr/OFX/Plugins"
-echo "Installing Simple Deflicker for Linux..."
+echo "Installing Newb Editor Tools for Linux..."
 sudo mkdir -p "$DEST_DIR"
 sudo rm -rf "$DEST_DIR/SimpleDeflicker.ofx.bundle"
+sudo rm -rf "$DEST_DIR/Simple Outline & Fill.ofx.bundle"
 sudo rm -rf "$DEST_DIR/$BUNDLE_NAME"
 sudo cp -R "$BUNDLE_SRC" "$DEST_DIR/"
 
 echo ""
 echo "Installed to $DEST_DIR/$BUNDLE_NAME"
-echo "Restart DaVinci Resolve and find it under: Effects -> Open FX -> Newb Editor Tools -> Simple Deflicker"
+echo "Restart DaVinci Resolve and find your plugins under: Effects -> Open FX -> Newb Editor Tools"
