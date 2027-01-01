@@ -8,16 +8,18 @@
 
 OfxPlugin* getDeflickerPlugin();
 OfxPlugin* getOutlineFillPlugin();
+OfxPlugin* getShowcasePlugin();
 
 extern "C" {
 
 OFX_EXPORT_API int OfxGetNumberOfPlugins(void) {
-    return 2;
+    return 3;
 }
 
 OFX_EXPORT_API OfxPlugin* OfxGetPlugin(int nth) {
     if (nth == 0) return getDeflickerPlugin();
     if (nth == 1) return getOutlineFillPlugin();
+    if (nth == 2) return getShowcasePlugin();
     return nullptr;
 }
 

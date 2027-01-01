@@ -31,6 +31,7 @@ constexpr const char* kParamOutlineWidth = "outlineWidth";
 constexpr const char* kParamOutlineColorMode = "outlineColorMode";
 constexpr const char* kParamCustomColor = "customColor";
 constexpr const char* kParamRemoveBg = "removeBgMode";
+constexpr const char* kParamRangeSig = "ofRangeSig";
 
 OfxHost* gHost = nullptr;
 const OfxPropertySuiteV1* gPropSuite = nullptr;
@@ -48,6 +49,7 @@ struct InstanceData {
     OfxParamHandle outlineColorModeParam = nullptr;
     OfxParamHandle customColorParam = nullptr;
     OfxParamHandle removeBgParam = nullptr;
+    OfxParamHandle rangeSigParam = nullptr;
     simple_outline::OutlineCache cache;
 };
 
@@ -263,7 +265,7 @@ OfxStatus actionDescribe(OfxImageEffectHandle effect) {
     gPropSuite->propSetInt(props, kOfxImageEffectPluginPropHostFrameThreading, 0, 0);
     gPropSuite->propSetInt(props, kOfxImageEffectPropSupportsMultiResolution, 0, 0);
     gPropSuite->propSetInt(props, kOfxImageEffectPropSupportsTiles, 0, 0);
-    gPropSuite->propSetInt(props, kOfxImageEffectPropTemporalClipAccess, 0, 1);
+    gPropSuite->propSetInt(props, kOfxImageEffectPropTemporalClipAccess, 0, 0);
     gPropSuite->propSetInt(props, kOfxImageEffectPluginPropFieldRenderTwiceAlways, 0, 0);
     gPropSuite->propSetInt(props, kOfxImageEffectPropSupportsMultipleClipPARs, 0, 0);
     gPropSuite->propSetInt(props, kOfxImageEffectPropSupportsMultipleClipDepths, 0, 0);
@@ -284,7 +286,7 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
     gEffectSuite->clipDefine(effect, kOfxImageEffectSimpleSourceClipName, &srcProps);
     gPropSuite->propSetString(srcProps, kOfxImageEffectPropSupportedComponents, 0, kOfxImageComponentRGBA);
     gPropSuite->propSetString(srcProps, kOfxImageEffectPropSupportedComponents, 1, kOfxImageComponentRGB);
-    gPropSuite->propSetInt(srcProps, kOfxImageEffectPropTemporalClipAccess, 0, 1);
+    gPropSuite->propSetInt(srcProps, kOfxImageEffectPropTemporalClipAccess, 0, 0);
 
     OfxPropertySetHandle dstProps = nullptr;
     gEffectSuite->clipDefine(effect, kOfxImageEffectOutputClipName, &dstProps);
@@ -402,6 +404,17 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
         gPropSuite->propSetInt(p, kOfxParamPropDefault, 0, 0);
     }
 
+    // Hidden non-persistent clip-range signature so trimming/extending a clip always flushes any host render cache
+    {
+        OfxPropertySetHandle p = nullptr;
+        gParamSuite->paramDefine(paramSet, kOfxParamTypeInteger, kParamRangeSig, &p);
+        gPropSuite->propSetInt(p, kOfxParamPropSecret, 0, 1);
+        gPropSuite->propSetInt(p, kOfxParamPropPersistant, 0, 0);
+        gPropSuite->propSetInt(p, kOfxParamPropEvaluateOnChange, 0, 1);
+        gPropSuite->propSetString(p, kOfxParamPropCacheInvalidation, 0, kOfxParamInvalidateAll);
+        gPropSuite->propSetInt(p, kOfxParamPropDefault, 0, 0);
+    }
+
     return kOfxStatOK;
 }
 
@@ -419,6 +432,7 @@ OfxStatus actionCreateInstance(OfxImageEffectHandle effect) {
     gParamSuite->paramGetHandle(paramSet, kParamOutlineColorMode, &data->outlineColorModeParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamCustomColor, &data->customColorParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamRemoveBg, &data->removeBgParam, nullptr);
+    gParamSuite->paramGetHandle(paramSet, kParamRangeSig, &data->rangeSigParam, nullptr);
 
     OfxPropertySetHandle effectProps = nullptr;
     gEffectSuite->getPropertySet(effect, &effectProps);
@@ -432,6 +446,107 @@ OfxStatus actionDestroyInstance(OfxImageEffectHandle effect) {
     OfxPropertySetHandle effectProps = nullptr;
     gEffectSuite->getPropertySet(effect, &effectProps);
     gPropSuite->propSetPointer(effectProps, kOfxPropInstanceData, 0, nullptr);
+    return kOfxStatOK;
+}
+
+struct ClipRangeInfo {
+    double start = 0.0;
+    double end = 0.0;
+    double fps = 30.0;
+    bool valid = false;
+};
+
+ClipRangeInfo resolveActiveClipRange(
+    OfxImageEffectHandle effect,
+    OfxImageClipHandle srcClip,
+    OfxImageClipHandle dstClip,
+    double time,
+    bool hasTime
+) {
+    ClipRangeInfo info;
+    OfxPropertySetHandle srcProps = nullptr;
+    OfxPropertySetHandle dstProps = nullptr;
+    OfxPropertySetHandle effectProps = nullptr;
+    gEffectSuite->clipGetPropertySet(srcClip, &srcProps);
+    gEffectSuite->clipGetPropertySet(dstClip, &dstProps);
+    gEffectSuite->getPropertySet(effect, &effectProps);
+
+    double srcRange[2] = {0.0, 0.0};
+    double unmappedRange[2] = {0.0, 0.0};
+    double dstRange[2] = {0.0, 0.0};
+    double tlRange[2] = {0.0, 0.0};
+    double effDur = 0.0;
+    bool hasTl = false;
+
+    if (srcProps) {
+        gPropSuite->propGetDoubleN(srcProps, kOfxImageEffectPropFrameRange, 2, srcRange);
+        gPropSuite->propGetDoubleN(srcProps, kOfxImageEffectPropUnmappedFrameRange, 2, unmappedRange);
+        double clipFps = 0.0;
+        if (gPropSuite->propGetDouble(srcProps, kOfxImageEffectPropFrameRate, 0, &clipFps) == kOfxStatOK && clipFps > 0.5) {
+            info.fps = clipFps;
+        }
+    }
+    if (dstProps) {
+        gPropSuite->propGetDoubleN(dstProps, kOfxImageEffectPropFrameRange, 2, dstRange);
+    }
+    if (effectProps) {
+        gPropSuite->propGetDouble(effectProps, kOfxImageEffectInstancePropEffectDuration, 0, &effDur);
+    }
+    if (gTimeLineSuite && gTimeLineSuite->getTimeBounds) {
+        if (gTimeLineSuite->getTimeBounds(effect, &tlRange[0], &tlRange[1]) == kOfxStatOK) {
+            hasTl = true;
+        }
+    }
+
+    auto isValidSpan = [](double a, double b) {
+        double s = b - a;
+        return std::isfinite(a) && std::isfinite(b) && s > 2.0 && s < 1000000.0;
+    };
+
+    double bestSpan = 1e18;
+    auto consider = [&](double a, double b, bool requireContain) {
+        if (!isValidSpan(a, b)) return;
+        if (requireContain && hasTime && (time < a - 1.0 || time > b + 1.0)) return;
+        double span = b - a;
+        if (span < bestSpan) {
+            bestSpan = span;
+            info.start = a;
+            info.end = b;
+            info.valid = true;
+        }
+    };
+
+    if (hasTl) consider(tlRange[0], tlRange[1], true);
+    consider(dstRange[0], dstRange[1], true);
+    if (effDur > 2.0 && effDur < 1000000.0) consider(0.0, effDur - 1.0, true);
+    consider(srcRange[0], srcRange[1], true);
+    consider(unmappedRange[0], unmappedRange[1], true);
+
+    if (!info.valid) {
+        if (hasTl) consider(tlRange[0], tlRange[1], false);
+        consider(dstRange[0], dstRange[1], false);
+        if (effDur > 2.0 && effDur < 1000000.0) consider(0.0, effDur - 1.0, false);
+        consider(srcRange[0], srcRange[1], false);
+        consider(unmappedRange[0], unmappedRange[1], false);
+    }
+
+    return info;
+}
+
+OfxStatus actionInstanceChanged(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs) {
+    auto* data = getInstanceData(effect);
+    if (!data || !data->rangeSigParam) return kOfxStatOK;
+    char* propName = nullptr;
+    gPropSuite->propGetString(inArgs, kOfxPropName, 0, &propName);
+    if (propName && std::strcmp(propName, kOfxImageEffectSimpleSourceClipName) == 0) {
+        ClipRangeInfo cr = resolveActiveClipRange(effect, data->srcClip, data->dstClip, 0.0, false);
+        int newSig = static_cast<int>((std::llround(cr.start) * 100003LL + std::llround(cr.end)) & 0x7FFFFFFF);
+        int curSig = 0;
+        gParamSuite->paramGetValue(data->rangeSigParam, &curSig);
+        if (newSig != curSig) {
+            gParamSuite->paramSetValue(data->rangeSigParam, newSig);
+        }
+    }
     return kOfxStatOK;
 }
 
@@ -474,56 +589,12 @@ OfxStatus actionRender(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs)
     gParamSuite->paramGetValueAtTime(data->customColorParam, time, &customR, &customG, &customB);
     gParamSuite->paramGetValueAtTime(data->removeBgParam, time, &removeBg);
 
-    OfxPropertySetHandle srcProps = nullptr;
-    OfxPropertySetHandle dstProps = nullptr;
-    gEffectSuite->clipGetPropertySet(data->srcClip, &srcProps);
-    gEffectSuite->clipGetPropertySet(data->dstClip, &dstProps);
-
-    double srcRange[2] = {0.0, 0.0};
-    double unmappedRange[2] = {0.0, 0.0};
-    double dstRange[2] = {0.0, 0.0};
-    double tlRange[2] = {0.0, 0.0};
-    double fps = 30.0;
-    bool hasTl = false;
-
-    if (srcProps) {
-        gPropSuite->propGetDoubleN(srcProps, kOfxImageEffectPropFrameRange, 2, srcRange);
-        gPropSuite->propGetDoubleN(srcProps, kOfxImageEffectPropUnmappedFrameRange, 2, unmappedRange);
-        double clipFps = 0.0;
-        if (gPropSuite->propGetDouble(srcProps, kOfxImageEffectPropFrameRate, 0, &clipFps) == kOfxStatOK && clipFps > 0.5) {
-            fps = clipFps;
-        }
-    }
-    if (dstProps) {
-        gPropSuite->propGetDoubleN(dstProps, kOfxImageEffectPropFrameRange, 2, dstRange);
-    }
-    if (gTimeLineSuite && gTimeLineSuite->getTimeBounds) {
-        if (gTimeLineSuite->getTimeBounds(effect, &tlRange[0], &tlRange[1]) == kOfxStatOK) {
-            hasTl = true;
-        }
-    }
-
-    auto isValidSpan = [](double a, double b) {
-        double s = b - a;
-        return s > 2.0 && s < 1000000.0;
-    };
-    double activeStart = srcRange[0];
-    double activeEnd = srcRange[1];
-    if (!isValidSpan(activeStart, activeEnd)) {
-        if (isValidSpan(dstRange[0], dstRange[1])) {
-            activeStart = dstRange[0];
-            activeEnd = dstRange[1];
-        } else if (hasTl && isValidSpan(tlRange[0], tlRange[1])) {
-            activeStart = tlRange[0];
-            activeEnd = tlRange[1];
-        } else if (isValidSpan(unmappedRange[0], unmappedRange[1])) {
-            activeStart = unmappedRange[0];
-            activeEnd = unmappedRange[1];
-        }
-    }
-
+    ClipRangeInfo cr = resolveActiveClipRange(effect, data->srcClip, data->dstClip, time, true);
+    const double activeStart = cr.start;
+    const double activeEnd = cr.end;
+    const double fps = cr.fps;
     const double durSec = std::max(0.2, durationSec);
-    const bool validSpan = isValidSpan(activeStart, activeEnd);
+    const bool validSpan = cr.valid;
     const double clipDurSec = validSpan ? ((activeEnd - activeStart) / fps) : durSec * 2.0;
 
     double progress = 1.0;
@@ -670,6 +741,7 @@ OfxStatus pluginMain(
     if (std::strcmp(action, kOfxImageEffectActionDescribeInContext) == 0) return actionDescribeInContext(effect);
     if (std::strcmp(action, kOfxActionCreateInstance) == 0) return actionCreateInstance(effect);
     if (std::strcmp(action, kOfxActionDestroyInstance) == 0) return actionDestroyInstance(effect);
+    if (std::strcmp(action, kOfxActionInstanceChanged) == 0) return actionInstanceChanged(effect, inArgs);
     if (std::strcmp(action, kOfxImageEffectActionGetClipPreferences) == 0) return actionGetClipPreferences(effect, outArgs);
     if (std::strcmp(action, kOfxImageEffectActionGetFramesNeeded) == 0) return actionGetFramesNeeded(effect, inArgs, outArgs);
     if (std::strcmp(action, kOfxImageEffectActionRender) == 0) return actionRender(effect, inArgs);

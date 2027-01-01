@@ -1035,12 +1035,12 @@ bool renderStrokesRGBA8(
     const bool reverseOrder = (params.draw_order == DrawOrder::RightToLeft);
 
     if (isAllTogether) {
-        float fillP = easeInOutCubic((p - 0.50f) / 0.50f);
+        float fillP = easeInOutCubic((p - 0.60f) / 0.40f);
         std::fill(out_group_fill.begin(), out_group_fill.end(), fillP);
     } else {
         constexpr float kStaggerSpan = 0.42f;
-        constexpr float kFillStartOffset = 0.28f;
-        constexpr float kFillDur = 0.30f;
+        constexpr float kFillStartOffset = 0.34f;
+        constexpr float kFillDur = 0.24f;
         for (int g = 0; g < analysis.num_groups; ++g) {
             float ord = reverseOrder ? (1.0f - analysis.group_order[g]) : analysis.group_order[g];
             float gStart = ord * kStaggerSpan;
@@ -1071,11 +1071,11 @@ bool renderStrokesRGBA8(
         float fillAmt = 0.0f;
 
         if (isAllTogether) {
-            drawFrac = easeInOutCubic(p / 0.66f);
+            drawFrac = easeInOutCubic(p / 0.60f);
             fillAmt = out_group_fill[0];
         } else {
             constexpr float kStaggerSpan = 0.42f;
-            constexpr float kDrawDur = 0.36f;
+            constexpr float kDrawDur = 0.34f;
             float ord = reverseOrder ? (1.0f - tc.sort_key) : tc.sort_key;
             float cStart = ord * kStaggerSpan;
             drawFrac = easeInOutCubic((p - cStart) / kDrawDur);

@@ -2,6 +2,7 @@
 #import <Metal/Metal.h>
 
 #include "metal_backend.hpp"
+#include "showcase_metal.hpp"
 #include <opencv2/imgproc.hpp>
 
 #include <chrono>
@@ -205,9 +206,94 @@ bool runMetalEndToEndTest() {
         benchMetal(1920, 1080, "1080p", hybrid_deflicker::FlickerMode::Heavy);
         benchMetal(3840, 2880, "Full-4K (3840x2880)", hybrid_deflicker::FlickerMode::Heavy);
 
+        // 4. Simple Showcase Metal GPU accuracy + 1080p/4K real-time benchmark
+        {
+            const int SW = 480, SH = 270;
+            const size_t sBytes = static_cast<size_t>(SW) * SH * 4 * sizeof(float);
+            cv::Mat m(SH, SW, CV_32FC4, cv::Scalar(0.18f, 0.45f, 0.85f, 1.0f));
+            cv::rectangle(m, cv::Rect(60, 40, 360, 190), cv::Scalar(0.92f, 0.88f, 0.82f, 1.0f), cv::FILLED);
+            cv::circle(m, cv::Point(SW / 2, SH / 2), 45, cv::Scalar(0.90f, 0.22f, 0.18f, 1.0f), cv::FILLED);
+
+            // Convert top-down cv::Mat -> OpenFX bottom-up Metal buffer
+            cv::Mat mBotUp;
+            cv::flip(m, mBotUp, 0);
+            id<MTLBuffer> scSrc = [device newBufferWithBytes:mBotUp.data length:sBytes options:MTLResourceStorageModeShared];
+            id<MTLBuffer> scDst = [device newBufferWithLength:sBytes options:MTLResourceStorageModeShared];
+
+            simple_showcase::ShowcaseParams sp;
+            sp.background = simple_showcase::BackgroundStyle::AmbientBlur;
+            sp.entrance = simple_showcase::EntranceStyle::SlideUp;
+            sp.motion_blur = 0.65f;
+            sp.anim_progress = 0.50f;
+            sp.tilt_deg = -6.0f;
+            sp.card_size = 0.84f;
+
+            simple_showcase::MetalBufferDesc mdSrc{scSrc, SW, SH, SW * 4};
+            simple_showcase::MetalBufferDesc mdDst{scDst, SW, SH, SW * 4};
+            bool scOk = simple_showcase::runMetalShowcase(queue, mdDst, mdSrc, sp);
+            cv::Mat cpuRef = simple_showcase::renderShowcaseCPU(m, sp);
+
+            double maxDiff = 0.0;
+            if (scOk) {
+                const float* gpuOut = static_cast<const float*>(scDst.contents);
+                for (int y = 0; y < SH; ++y) {
+                    const cv::Vec4f* cRow = cpuRef.ptr<cv::Vec4f>(y);
+                    const float* gRow = gpuOut + (SH - 1 - y) * SW * 4;
+                    for (int x = 0; x < SW; ++x) {
+                        for (int c = 0; c < 4; ++c) {
+                            double d = std::abs(gRow[x * 4 + c] - cRow[x][c]);
+                            if (d > maxDiff) maxDiff = d;
+                        }
+                    }
+                }
+            }
+            std::cout << "METAL SHOWCASE (AmbientBlur + 7x MotionBlur + 3D Tilt): maxDiffVsCPU=" << maxDiff << "\n";
+            [scSrc release];
+            [scDst release];
+            if (!scOk || maxDiff > 0.06) {
+                std::cerr << "FAIL: Metal Simple Showcase accuracy mismatch!\n";
+                return false;
+            }
+
+            // Steady-state 1080p + 4K benchmark (static & 7-sample motion blur)
+            auto benchShowcase = [&](int BW, int BH, const char* label, float animP) {
+                const size_t bSize = static_cast<size_t>(BW) * BH * 4 * sizeof(float);
+                id<MTLBuffer> bSrc = [device newBufferWithLength:bSize options:MTLResourceStorageModeShared];
+                id<MTLBuffer> bDst = [device newBufferWithLength:bSize options:MTLResourceStorageModeShared];
+                float* p = static_cast<float*>(bSrc.contents);
+                for (size_t i = 0; i < static_cast<size_t>(BW) * BH; ++i) {
+                    p[i * 4 + 0] = 0.25f; p[i * 4 + 1] = 0.55f; p[i * 4 + 2] = 0.80f; p[i * 4 + 3] = 1.0f;
+                }
+                simple_showcase::ShowcaseParams bp;
+                bp.background = simple_showcase::BackgroundStyle::AmbientBlur;
+                bp.entrance = simple_showcase::EntranceStyle::SlideUp;
+                bp.motion_blur = 0.65f;
+                bp.anim_progress = animP;
+                bp.tilt_deg = -6.0f;
+                simple_showcase::MetalBufferDesc dS{bSrc, BW, BH, BW * 4};
+                simple_showcase::MetalBufferDesc dD{bDst, BW, BH, BW * 4};
+                simple_showcase::runMetalShowcase(queue, dD, dS, bp); // warm-up
+
+                const int iters = 15;
+                auto t0 = std::chrono::steady_clock::now();
+                for (int i = 0; i < iters; ++i) {
+                    simple_showcase::runMetalShowcase(queue, dD, dS, bp);
+                }
+                auto t1 = std::chrono::steady_clock::now();
+                double ms = std::chrono::duration<double, std::milli>(t1 - t0).count() / iters;
+                std::cout << "METAL SHOWCASE " << label << ": " << ms << " ms/frame (" << (1000.0 / ms) << " fps)\n";
+                [bSrc release];
+                [bDst release];
+            };
+            benchShowcase(1920, 1080, "1080p static", 1.0f);
+            benchShowcase(1920, 1080, "1080p 7x motion-blur", 0.45f);
+            benchShowcase(3840, 2160, "4K static", 1.0f);
+            benchShowcase(3840, 2160, "4K 7x motion-blur", 0.45f);
+        }
+
         [queue release];
         [device release];
-        std::cout << "PASS: Metal GPU shaders (Normal + Heavy + Detail Restore) compiled & verified!\n";
+        std::cout << "PASS: Metal GPU shaders (Deflicker + Showcase) compiled & verified!\n";
         return true;
     }
 }
