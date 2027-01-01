@@ -2,15 +2,16 @@
 set -euo pipefail
 
 # Build a single-file, Universal (Apple Silicon + Intel) macOS .pkg installer
-# for Simple Deflicker OFX. Installs to /Library/OFX/Plugins/SimpleDeflicker.ofx.bundle.
+# for Simple Deflicker OFX. Installs to /Library/OFX/Plugins/Newb Editor Tools.ofx.bundle.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 OFX_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ASSETS_DIR="$SCRIPT_DIR/assets"
 
-BUNDLE_SRC="${1:-$OFX_DIR/build-universal/SimpleDeflicker.ofx.bundle}"
-if [ ! -d "$BUNDLE_SRC" ] && [ -d "$OFX_DIR/build/SimpleDeflicker.ofx.bundle" ]; then
-    BUNDLE_SRC="$OFX_DIR/build/SimpleDeflicker.ofx.bundle"
+BUNDLE_NAME="Newb Editor Tools.ofx.bundle"
+BUNDLE_SRC="${1:-$OFX_DIR/build-universal/$BUNDLE_NAME}"
+if [ ! -d "$BUNDLE_SRC" ] && [ -d "$OFX_DIR/build/$BUNDLE_NAME" ]; then
+    BUNDLE_SRC="$OFX_DIR/build/$BUNDLE_NAME"
 fi
 OUT_DIR="${2:-$OFX_DIR/dist}"
 OUT_PKG="$OUT_DIR/SimpleDeflicker-macOS.pkg"
@@ -30,13 +31,13 @@ STAGE_RES="$WORK_DIR/resources"
 mkdir -p "$STAGE_ROOT" "$STAGE_SCRIPTS" "$STAGE_RES" "$OUT_DIR"
 
 # Copy bundle cleanly (no AppleDouble / Finder metadata)
-COPYFILE_DISABLE=1 ditto --norsrc --noextattr "$BUNDLE_SRC" "$STAGE_ROOT/SimpleDeflicker.ofx.bundle"
+COPYFILE_DISABLE=1 ditto --norsrc --noextattr "$BUNDLE_SRC" "$STAGE_ROOT/$BUNDLE_NAME"
 find "$STAGE_ROOT" -name ".DS_Store" -delete
 
 # Ensure clean permissions and valid ad-hoc signature
-chmod -R u+rwX,go+rX,go-w "$STAGE_ROOT/SimpleDeflicker.ofx.bundle"
-chmod 755 "$STAGE_ROOT/SimpleDeflicker.ofx.bundle/Contents/MacOS/SimpleDeflicker.ofx"
-codesign --force --deep --sign - "$STAGE_ROOT/SimpleDeflicker.ofx.bundle"
+chmod -R u+rwX,go+rX,go-w "$STAGE_ROOT/$BUNDLE_NAME"
+chmod 755 "$STAGE_ROOT/$BUNDLE_NAME/Contents/MacOS/Newb Editor Tools.ofx"
+codesign --force --deep --sign - "$STAGE_ROOT/$BUNDLE_NAME"
 
 # Analyze components and disable relocation for any detected bundle
 pkgbuild --analyze --root "$STAGE_ROOT" "$WORK_DIR/component.plist"
@@ -56,6 +57,7 @@ set -euo pipefail
 PLUGINS_DIR="/Library/OFX/Plugins"
 mkdir -p "$PLUGINS_DIR"
 rm -rf "$PLUGINS_DIR/SimpleDeflicker.ofx.bundle"
+rm -rf "$PLUGINS_DIR/Newb Editor Tools.ofx.bundle"
 exit 0
 EOF
 chmod 755 "$STAGE_SCRIPTS/preinstall"
@@ -64,7 +66,7 @@ chmod 755 "$STAGE_SCRIPTS/preinstall"
 cat > "$STAGE_SCRIPTS/postinstall" <<'EOF'
 #!/bin/bash
 set -euo pipefail
-TARGET="/Library/OFX/Plugins/SimpleDeflicker.ofx.bundle"
+TARGET="/Library/OFX/Plugins/Newb Editor Tools.ofx.bundle"
 if [ -d "$TARGET" ]; then
     xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null || true
 fi
@@ -136,7 +138,7 @@ cat > "$STAGE_RES/welcome.html" <<'EOF'
   </ul>
   <div class="note">
     <b>Install location:</b><br>
-    <code>/Library/OFX/Plugins/SimpleDeflicker.ofx.bundle</code>
+    <code>/Library/OFX/Plugins/Newb Editor Tools.ofx.bundle</code>
   </div>
 </body>
 </html>
@@ -191,7 +193,7 @@ cat > "$STAGE_RES/conclusion.html" <<'EOF'
   </ol>
   <div class="uninstall">
     <b>To uninstall later, delete:</b><br>
-    <code>/Library/OFX/Plugins/SimpleDeflicker.ofx.bundle</code>
+    <code>/Library/OFX/Plugins/Newb Editor Tools.ofx.bundle</code>
   </div>
 </body>
 </html>

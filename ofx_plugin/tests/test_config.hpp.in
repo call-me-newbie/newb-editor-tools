@@ -1,0 +1,2 @@
+#pragma once
+#define OFX_BINARY_PATH "@OFX_BINARY_FILE@"

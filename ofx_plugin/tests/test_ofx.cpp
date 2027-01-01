@@ -1,4 +1,5 @@
 #include "deflicker_core.hpp"
+#include "test_config.hpp"
 #include "ofxCore.h"
 
 #include <opencv2/imgproc.hpp>

@@ -8,7 +8,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 OFX_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$OFX_DIR/.." && pwd)"
 
-BUNDLE_SRC="${1:-$OFX_DIR/build/SimpleDeflicker.ofx.bundle}"
+BUNDLE_NAME="Newb Editor Tools.ofx.bundle"
+BUNDLE_SRC="${1:-$OFX_DIR/build/$BUNDLE_NAME}"
 OUT_DIR="${2:-$OFX_DIR/dist}"
 OUT_TAR="$OUT_DIR/SimpleDeflicker-Linux.tar.gz"
 
@@ -23,7 +24,7 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 STAGE="$WORK_DIR/SimpleDeflicker-Linux"
 mkdir -p "$STAGE" "$OUT_DIR"
 
-cp -R "$BUNDLE_SRC" "$STAGE/SimpleDeflicker.ofx.bundle"
+cp -R "$BUNDLE_SRC" "$STAGE/$BUNDLE_NAME"
 cp "$SCRIPT_DIR/install_linux.sh" "$STAGE/"
 cp "$SCRIPT_DIR/uninstall_linux.sh" "$STAGE/"
 chmod +x "$STAGE/install_linux.sh" "$STAGE/uninstall_linux.sh"

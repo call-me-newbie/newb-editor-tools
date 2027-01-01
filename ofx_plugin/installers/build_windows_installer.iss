@@ -1,14 +1,14 @@
 ; Inno Setup script for Simple Deflicker (DaVinci Resolve Free/Studio OFX Plugin)
 ; Builds a single-file Windows 64-bit installer: SimpleDeflicker-Windows-Setup.exe
 ; Streamlined flow: Welcome -> Install -> Done
-; Installs to: C:\Program Files\Common Files\OFX\Plugins\SimpleDeflicker.ofx.bundle
+; Installs to: C:\Program Files\Common Files\OFX\Plugins\Newb Editor Tools.ofx.bundle
 
 #define MyAppName "Simple Deflicker"
 #define MyAppPublisher "Newb Editor Tools"
 #define MyAppVersion "2.0"
 
 #ifndef BundleDir
-  #define BundleDir "..\build\SimpleDeflicker.ofx.bundle"
+  #define BundleDir "..\build\Newb Editor Tools.ofx.bundle"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\dist"
@@ -20,7 +20,7 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} for DaVinci Resolve
 AppPublisher={#MyAppPublisher}
-DefaultDirName={commoncf64}\OFX\Plugins\SimpleDeflicker.ofx.bundle
+DefaultDirName={commoncf64}\OFX\Plugins\Newb Editor Tools.ofx.bundle
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
@@ -42,10 +42,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Messages]
 WelcomeLabel1=Install {#MyAppName}
 WelcomeLabel2=This will install {#MyAppName}, a free OpenFX plugin for DaVinci Resolve Free and Studio that removes LED and fairy-light flicker while keeping your footage sharp.%n%nClick Next to install.
-FinishedLabel=Simple Deflicker has been installed.%n%nNext steps:%n1. Restart DaVinci Resolve if it is currently open.%n2. Go to Effects > Open FX > Simple Deflicker.%n3. Drag Simple Deflicker onto any flickering clip.
+FinishedLabel=Simple Deflicker has been installed.%n%nNext steps:%n1. Restart DaVinci Resolve if it is currently open.%n2. Go to Effects > Open FX > Newb Editor Tools > Simple Deflicker.%n3. Drag Simple Deflicker onto any flickering clip.
 
 [InstallDelete]
 ; Clean out any previous installation cleanly before copying the updated bundle
+Type: filesandordirs; Name: "{commoncf64}\OFX\Plugins\SimpleDeflicker.ofx.bundle"
 Type: filesandordirs; Name: "{app}"
 
 [Files]

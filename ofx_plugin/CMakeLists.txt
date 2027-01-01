@@ -138,12 +138,12 @@ endif()
 
 # ---------------------------------------------------------------------------
 # OpenFX Bundle Target (OS-Universal Standard Layout)
-#   SimpleDeflicker.ofx.bundle/Contents/
+#   Newb Editor Tools.ofx.bundle/Contents/
 #     Info.plist          (macOS)
-#     MacOS/SimpleDeflicker.ofx
-#     Win64/SimpleDeflicker.ofx
-#     Linux-x86-64/SimpleDeflicker.ofx
-#     Linux-aarch64/SimpleDeflicker.ofx
+#     MacOS/Newb Editor Tools.ofx
+#     Win64/Newb Editor Tools.ofx
+#     Linux-x86-64/Newb Editor Tools.ofx
+#     Linux-aarch64/Newb Editor Tools.ofx
 # ---------------------------------------------------------------------------
 if(APPLE)
     set(OFX_ARCH_DIR "MacOS")
@@ -163,8 +163,10 @@ elseif(UNIX)
     endif()
 endif()
 
-set(OFX_BUNDLE_ROOT "${CMAKE_CURRENT_BINARY_DIR}/SimpleDeflicker.ofx.bundle")
+set(OFX_BUNDLE_NAME "Newb Editor Tools")
+set(OFX_BUNDLE_ROOT "${CMAKE_CURRENT_BINARY_DIR}/${OFX_BUNDLE_NAME}.ofx.bundle")
 set(OFX_BUNDLE_BIN_DIR "${OFX_BUNDLE_ROOT}/Contents/${OFX_ARCH_DIR}")
+set(OFX_BINARY_FILE "${OFX_BUNDLE_BIN_DIR}/${OFX_BUNDLE_NAME}.ofx")
 
 add_library(SimpleDeflicker MODULE
     src/ofx_plugin.cpp
@@ -177,7 +179,7 @@ target_link_libraries(SimpleDeflicker PRIVATE deflicker_core)
 
 set_target_properties(SimpleDeflicker PROPERTIES
     PREFIX ""
-    OUTPUT_NAME "SimpleDeflicker"
+    OUTPUT_NAME "${OFX_BUNDLE_NAME}"
     SUFFIX ".ofx"
     LIBRARY_OUTPUT_DIRECTORY "${OFX_BUNDLE_BIN_DIR}"
     RUNTIME_OUTPUT_DIRECTORY "${OFX_BUNDLE_BIN_DIR}"
@@ -236,16 +238,19 @@ if(BUILD_OFX_TESTS)
             COMPILE_FLAGS "-fno-objc-arc"
         )
     endif()
+    configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_config.hpp.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/test_config.hpp"
+        @ONLY
+    )
     add_executable(test_ofx ${TEST_SOURCES})
     target_include_directories(test_ofx PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/openfx/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_BINARY_DIR}"
     )
     target_link_libraries(test_ofx PRIVATE deflicker_core)
     if(UNIX AND NOT APPLE)
         target_link_libraries(test_ofx PRIVATE dl)
     endif()
-    target_compile_definitions(test_ofx PRIVATE
-        OFX_BINARY_PATH="${OFX_BUNDLE_BIN_DIR}/SimpleDeflicker.ofx"
-    )
 endif()

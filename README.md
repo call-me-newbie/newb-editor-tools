@@ -20,9 +20,9 @@ Click the installer for your operating system below (or visit the [Releases page
 
 | Operating System | Direct Download | Installs To |
 | :--- | :--- | :--- |
-| **macOS** *(Apple Silicon & Intel, macOS 12+)* | [**SimpleDeflicker-macOS.pkg**](https://github.com/call-me-newbie/simple-deflicker/releases/latest/download/SimpleDeflicker-macOS.pkg) *(double-click)* | `/Library/OFX/Plugins/SimpleDeflicker.ofx.bundle` |
-| **Windows** *(64-bit)* | [**SimpleDeflicker-Windows-Setup.exe**](https://github.com/call-me-newbie/simple-deflicker/releases/latest/download/SimpleDeflicker-Windows-Setup.exe) *(double-click)* | `C:\Program Files\Common Files\OFX\Plugins\SimpleDeflicker.ofx.bundle` |
-| **Linux** *(64-bit)* | [**SimpleDeflicker-Linux.tar.gz**](https://github.com/call-me-newbie/simple-deflicker/releases/latest/download/SimpleDeflicker-Linux.tar.gz) *(extract & run `./install_linux.sh`)* | `/usr/OFX/Plugins/SimpleDeflicker.ofx.bundle` |
+| **macOS** *(Apple Silicon & Intel, macOS 12+)* | [**SimpleDeflicker-macOS.pkg**](https://github.com/call-me-newbie/simple-deflicker/releases/latest/download/SimpleDeflicker-macOS.pkg) *(double-click)* | `/Library/OFX/Plugins/Newb Editor Tools.ofx.bundle` |
+| **Windows** *(64-bit)* | [**SimpleDeflicker-Windows-Setup.exe**](https://github.com/call-me-newbie/simple-deflicker/releases/latest/download/SimpleDeflicker-Windows-Setup.exe) *(double-click)* | `C:\Program Files\Common Files\OFX\Plugins\Newb Editor Tools.ofx.bundle` |
+| **Linux** *(64-bit)* | [**SimpleDeflicker-Linux.tar.gz**](https://github.com/call-me-newbie/simple-deflicker/releases/latest/download/SimpleDeflicker-Linux.tar.gz) *(extract & run `./install_linux.sh`)* | `/usr/OFX/Plugins/Newb Editor Tools.ofx.bundle` |
 
 > **First-run security note (unsigned free plugin):**
 > - **macOS:** If macOS says the developer cannot be verified, right-click `SimpleDeflicker-macOS.pkg` -> **Open** -> **Open** (or allow it in *System Settings -> Privacy & Security*).
@@ -54,9 +54,9 @@ Click the installer for your operating system below (or visit the [Releases page
 
 ## Uninstalling
 
-- **macOS:** Delete `/Library/OFX/Plugins/SimpleDeflicker.ofx.bundle`.
+- **macOS:** Delete `/Library/OFX/Plugins/Newb Editor Tools.ofx.bundle`.
 - **Windows:** Uninstall **Simple Deflicker** from *Settings -> Apps -> Installed apps*.
-- **Linux:** Run `./uninstall_linux.sh` (or delete `/usr/OFX/Plugins/SimpleDeflicker.ofx.bundle`).
+- **Linux:** Run `./uninstall_linux.sh` (or delete `/usr/OFX/Plugins/Newb Editor Tools.ofx.bundle`).
 
 ---
 
