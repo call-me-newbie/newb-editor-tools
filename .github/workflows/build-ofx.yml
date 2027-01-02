@@ -2,12 +2,6 @@ name: Build Newb Editor Tools Installers
 
 on:
   workflow_dispatch:
-    inputs:
-      build_macos:
-        description: 'Also build macOS Universal (.pkg) on GitHub runner'
-        type: boolean
-        required: false
-        default: false
 
 permissions:
   contents: write
@@ -15,7 +9,6 @@ permissions:
 jobs:
   build-macos-pkg:
     name: macOS Universal (.pkg)
-    if: ${{ inputs.build_macos == true }}
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -157,7 +150,6 @@ jobs:
   publish-release:
     name: Update GitHub Release
     needs: [ build-macos-pkg, build-windows-setup, build-linux-tarball ]
-    if: always() && needs.build-windows-setup.result == 'success' && needs.build-linux-tarball.result == 'success' && (needs.build-macos-pkg.result == 'success' || needs.build-macos-pkg.result == 'skipped')
     runs-on: ubuntu-22.04
     steps:
       - name: Download built OS installers
