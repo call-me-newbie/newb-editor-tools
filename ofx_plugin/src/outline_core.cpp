@@ -736,7 +736,7 @@ std::shared_ptr<const CachedAnalysis> analyzeFrameToCache(
         return resPtr;
     }
 
-    const int pad = 28;
+    const int pad = std::max(36, static_cast<int>(std::lround(36.0f * (static_cast<float>(std::max(res.width, res.height)) / 1920.0f))));
     int rx1 = std::max(0, tight.x - pad);
     int ry1 = std::max(0, tight.y - pad);
     int rx2 = std::min(res.width, tight.x + tight.width + pad);
@@ -749,6 +749,36 @@ std::shared_ptr<const CachedAnalysis> analyzeFrameToCache(
 
     const int rH = res.roi.height;
     const int rW = res.roi.width;
+
+    // Precompute soft drop shadow for the fully filled state ONCE per unique image
+    {
+        const float resScale = std::max(0.5f, static_cast<float>(std::max(res.width, res.height)) / 1920.0f);
+        const int shOffX = std::max(1, static_cast<int>(std::lround(3.0f * resScale)));
+        const int shOffY = std::max(2, static_cast<int>(std::lround(6.0f * resScale)));
+        const float shSigma = std::max(2.5f, 5.5f * resScale);
+        const int shRad = std::max(6, static_cast<int>(std::ceil(shSigma * 3.0f)));
+        const int kSize = (shRad * 2) | 1;
+
+        cv::Mat alphaU8(rH, rW, CV_8UC1);
+        for (int y = 0; y < rH; ++y) {
+            const float* aRow = res.roi_alpha.ptr<float>(y);
+            uint8_t* uRow = alphaU8.ptr<uint8_t>(y);
+            for (int x = 0; x < rW; ++x) {
+                uRow[x] = static_cast<uint8_t>(clamp01(aRow[x]) * 255.0f + 0.5f);
+            }
+        }
+        cv::Mat blurred;
+        cv::GaussianBlur(alphaU8, blurred, cv::Size(kSize, kSize), shSigma, shSigma, cv::BORDER_CONSTANT);
+        res.roi_full_shadow = cv::Mat::zeros(rH, rW, CV_8UC1);
+        constexpr float kShadowOpacity = 0.50f;
+        for (int y = shOffY; y < rH; ++y) {
+            const uint8_t* srcRow = blurred.ptr<uint8_t>(y - shOffY);
+            uint8_t* dstRow = res.roi_full_shadow.ptr<uint8_t>(y);
+            for (int x = shOffX; x < rW; ++x) {
+                dstRow[x] = static_cast<uint8_t>(srcRow[x - shOffX] * kShadowOpacity + 0.5f);
+            }
+        }
+    }
 
     cv::Mat ccLabels, ccStats, ccCentroids;
     int numCC = cv::connectedComponentsWithStats(fgBin, ccLabels, ccStats, ccCentroids, 8, CV_32S);
@@ -1015,19 +1045,26 @@ bool renderStrokesRGBA8(
     const OutlineParams& params,
     std::vector<float>& out_group_fill,
     cv::Mat& out_stroke_rgba8,
-    cv::Rect& out_dirty_box
+    cv::Rect& out_dirty_box,
+    cv::Mat* out_shadow_u8,
+    bool* out_has_shadow
 ) {
     const float p = clamp01(params.progress);
     const int rH = analysis.roi.height;
     const int rW = analysis.roi.width;
     out_group_fill.assign(std::max(1, analysis.num_groups), 0.0f);
     out_dirty_box = cv::Rect(0, 0, 0, 0);
+    if (out_has_shadow) *out_has_shadow = false;
 
     if (rW <= 0 || rH <= 0 || p <= 0.0005f) {
         return false;
     }
     if (p >= 0.9995f) {
         std::fill(out_group_fill.begin(), out_group_fill.end(), 1.0f);
+        if (params.drop_shadow && out_shadow_u8 && !analysis.roi_full_shadow.empty()) {
+            analysis.roi_full_shadow.copyTo(*out_shadow_u8);
+            if (out_has_shadow) *out_has_shadow = true;
+        }
         return false;
     }
 
@@ -1050,7 +1087,9 @@ bool renderStrokesRGBA8(
 
     const float resScale = static_cast<float>(std::max(analysis.width, analysis.height)) / 1920.0f;
     const float strokePx = std::max(1.0f, params.outline_width * std::max(0.5f, resScale));
-    const int thickness = std::max(1, static_cast<int>(std::lround(strokePx)));
+    // Draw at 2x width and clip strictly inside analysis.roi_alpha so strokes align INSIDE the text/logo edge!
+    // That way any Outline Width (1..15) stays flush with the final silhouette with zero morphing on fill.
+    const int thickness = std::max(2, static_cast<int>(std::lround(strokePx * 2.0f)));
     const int pad = thickness + 3;
 
     struct StrokeBucket {
@@ -1122,78 +1161,160 @@ bool renderStrokesRGBA8(
         }
     }
 
-    if (buckets.empty()) {
-        return false;
-    }
-
-    // Zero output stroke RGBA8 (1/4 size of float32!)
-    std::memset(out_stroke_rgba8.data, 0, static_cast<size_t>(rH) * out_stroke_rgba8.step);
-
-    thread_local cv::Mat tlMaskBuf;
-    tlMaskBuf.create(rH, rW, CV_8UC1);
-    cv::Mat& maskBuf = tlMaskBuf;
-
     bool hasDirty = false;
-    for (auto& bucket : buckets) {
-        if (!bucket.hasBox || bucket.polys.empty()) continue;
-        int x1 = std::max(0, bucket.box.x - pad);
-        int y1 = std::max(0, bucket.box.y - pad);
-        int x2 = std::min(rW, bucket.box.x + bucket.box.width + pad);
-        int y2 = std::min(rH, bucket.box.y + bucket.box.height + pad);
-        if (x2 <= x1 || y2 <= y1) continue;
+    if (!buckets.empty()) {
+        std::memset(out_stroke_rgba8.data, 0, static_cast<size_t>(rH) * out_stroke_rgba8.step);
 
-        cv::Rect region(x1, y1, x2 - x1, y2 - y1);
-        if (!hasDirty) {
-            out_dirty_box = region;
-            hasDirty = true;
-        } else {
-            out_dirty_box |= region;
-        }
+        thread_local cv::Mat tlMaskBuf;
+        tlMaskBuf.create(rH, rW, CV_8UC1);
+        cv::Mat& maskBuf = tlMaskBuf;
 
-        cv::Mat maskRoi = maskBuf(region);
-        maskRoi.setTo(0);
+        for (auto& bucket : buckets) {
+            if (!bucket.hasBox || bucket.polys.empty()) continue;
+            int x1 = std::max(0, bucket.box.x - pad);
+            int y1 = std::max(0, bucket.box.y - pad);
+            int x2 = std::min(rW, bucket.box.x + bucket.box.width + pad);
+            int y2 = std::min(rH, bucket.box.y + bucket.box.height + pad);
+            if (x2 <= x1 || y2 <= y1) continue;
 
-        const int offX = x1 << 4;
-        const int offY = y1 << 4;
-        for (auto& poly : bucket.polys) {
-            for (auto& pt : poly) {
-                pt.x -= offX;
-                pt.y -= offY;
+            cv::Rect region(x1, y1, x2 - x1, y2 - y1);
+            if (!hasDirty) {
+                out_dirty_box = region;
+                hasDirty = true;
+            } else {
+                out_dirty_box |= region;
             }
-        }
 
-        cv::polylines(maskRoi, bucket.polys, false, cv::Scalar(255), thickness, cv::LINE_AA, 4);
+            cv::Mat maskRoi = maskBuf(region);
+            maskRoi.setTo(0);
 
-        const float cr = bucket.color[0];
-        const float cg = bucket.color[1];
-        const float cb = bucket.color[2];
-        const float op = bucket.opacity;
-        constexpr float inv255 = 1.0f / 255.0f;
-
-        cv::parallel_for_(cv::Range(y1, y2), [&](const cv::Range& range) {
-            for (int y = range.start; y < range.end; ++y) {
-                const uint8_t* mp = maskBuf.ptr<uint8_t>(y) + x1;
-                cv::Vec4b* dst = out_stroke_rgba8.ptr<cv::Vec4b>(y) + x1;
-                const int len = x2 - x1;
-                for (int i = 0; i < len; ++i) {
-                    uint8_t m = mp[i];
-                    if (m == 0) continue;
-                    float sa = (m * inv255) * op;
-                    float invSa = 1.0f - sa;
-                    cv::Vec4b d = dst[i];
-                    float dr = (d[0] * inv255) * invSa + cr * sa;
-                    float dg = (d[1] * inv255) * invSa + cg * sa;
-                    float db = (d[2] * inv255) * invSa + cb * sa;
-                    float da = (d[3] * inv255) * invSa + sa;
-                    dst[i] = cv::Vec4b(
-                        static_cast<uint8_t>(clamp01(dr) * 255.0f + 0.5f),
-                        static_cast<uint8_t>(clamp01(dg) * 255.0f + 0.5f),
-                        static_cast<uint8_t>(clamp01(db) * 255.0f + 0.5f),
-                        static_cast<uint8_t>(clamp01(da) * 255.0f + 0.5f)
-                    );
+            const int offX = x1 << 4;
+            const int offY = y1 << 4;
+            for (auto& poly : bucket.polys) {
+                for (auto& pt : poly) {
+                    pt.x -= offX;
+                    pt.y -= offY;
                 }
             }
-        });
+
+            cv::polylines(maskRoi, bucket.polys, false, cv::Scalar(255), thickness, cv::LINE_AA, 4);
+
+            // Round both start and end tips of every traced stroke smoothly
+            const int capRadShift4 = std::max(8, (thickness << 3));
+            for (const auto& poly : bucket.polys) {
+                if (poly.empty()) continue;
+                cv::circle(maskRoi, poly.front(), capRadShift4, cv::Scalar(255), cv::FILLED, cv::LINE_AA, 4);
+                if (poly.size() > 1) {
+                    cv::circle(maskRoi, poly.back(), capRadShift4, cv::Scalar(255), cv::FILLED, cv::LINE_AA, 4);
+                }
+            }
+
+            const float cr = bucket.color[0];
+            const float cg = bucket.color[1];
+            const float cb = bucket.color[2];
+            const float op = bucket.opacity;
+            constexpr float inv255 = 1.0f / 255.0f;
+
+            cv::parallel_for_(cv::Range(y1, y2), [&](const cv::Range& range) {
+                for (int y = range.start; y < range.end; ++y) {
+                    const uint8_t* mp = maskBuf.ptr<uint8_t>(y) + x1;
+                    const float* fgA = analysis.roi_alpha.ptr<float>(y) + x1;
+                    cv::Vec4b* dst = out_stroke_rgba8.ptr<cv::Vec4b>(y) + x1;
+                    const int len = x2 - x1;
+                    for (int i = 0; i < len; ++i) {
+                        uint8_t m = mp[i];
+                        if (m == 0) continue;
+                        float clipA = fgA[i];
+                        if (clipA <= 0.002f) continue;
+                        float sa = (m * inv255) * op * clipA;
+                        float invSa = 1.0f - sa;
+                        cv::Vec4b d = dst[i];
+                        float dr = (d[0] * inv255) * invSa + cr * sa;
+                        float dg = (d[1] * inv255) * invSa + cg * sa;
+                        float db = (d[2] * inv255) * invSa + cb * sa;
+                        float da = (d[3] * inv255) * invSa + sa;
+                        dst[i] = cv::Vec4b(
+                            static_cast<uint8_t>(clamp01(dr) * 255.0f + 0.5f),
+                            static_cast<uint8_t>(clamp01(dg) * 255.0f + 0.5f),
+                            static_cast<uint8_t>(clamp01(db) * 255.0f + 0.5f),
+                            static_cast<uint8_t>(clamp01(da) * 255.0f + 0.5f)
+                        );
+                    }
+                }
+            });
+        }
+    }
+
+    // Unified soft drop shadow computed from combined (stroke + fill) alpha, strictly behind both layers
+    if (params.drop_shadow && out_shadow_u8) {
+        thread_local cv::Mat tlCombAlpha;
+        thread_local cv::Mat tlCombBlur;
+        tlCombAlpha.create(rH, rW, CV_8UC1);
+        cv::Mat& combAlpha = tlCombAlpha;
+
+        const bool hasAnyFill = std::any_of(out_group_fill.begin(), out_group_fill.end(), [](float v) { return v > 0.001f; });
+        const float globalF = isAllTogether ? out_group_fill[0] : -1.0f;
+
+        if (hasDirty || hasAnyFill) {
+            cv::parallel_for_(cv::Range(0, rH), [&](const cv::Range& range) {
+                for (int y = range.start; y < range.end; ++y) {
+                    const float* faRow = hasAnyFill ? analysis.roi_alpha.ptr<float>(y) : nullptr;
+                    const int16_t* gmRow = (hasAnyFill && globalF < 0.0f) ? analysis.roi_group_map.ptr<int16_t>(y) : nullptr;
+                    const cv::Vec4b* stRow = hasDirty ? out_stroke_rgba8.ptr<cv::Vec4b>(y) : nullptr;
+                    uint8_t* dstA = combAlpha.ptr<uint8_t>(y);
+                    for (int x = 0; x < rW; ++x) {
+                        uint8_t a = stRow ? stRow[x][3] : 0;
+                        if (faRow) {
+                            float f = globalF;
+                            if (f < 0.0f) {
+                                int g = gmRow[x];
+                                f = (g >= 0 && g < static_cast<int>(out_group_fill.size())) ? out_group_fill[g] : 0.0f;
+                            }
+                            if (f > 0.001f) {
+                                uint8_t fa8 = static_cast<uint8_t>(clamp01(faRow[x] * f) * 255.0f + 0.5f);
+                                if (fa8 > a) a = fa8;
+                            }
+                        }
+                        dstA[x] = a;
+                    }
+                }
+            });
+
+            if (hasDirty && strokePx <= 2.0f) {
+                // Slightly thicken thin 1px-2px outline strokes in the shadow source so outline & filled shadow density match
+                cv::Mat dilKernel = cv::getStructuringElement(cv::MORPH_ELLIPSE, cv::Size(3, 3));
+                cv::dilate(combAlpha, combAlpha, dilKernel);
+            }
+
+            const float shScale = std::max(0.5f, resScale);
+            const int shOffX = std::max(1, static_cast<int>(std::lround(3.0f * shScale)));
+            const int shOffY = std::max(2, static_cast<int>(std::lround(6.0f * shScale)));
+            const float shSigma = std::max(2.5f, 5.5f * shScale);
+            const int shRad = std::max(6, static_cast<int>(std::ceil(shSigma * 3.0f)));
+            const int kSize = (shRad * 2) | 1;
+
+            cv::GaussianBlur(combAlpha, tlCombBlur, cv::Size(kSize, kSize), shSigma, shSigma, cv::BORDER_CONSTANT);
+            const cv::Mat& blurRef = tlCombBlur;
+            cv::Mat& shOut = *out_shadow_u8;
+            constexpr float kShadowOpacity = 0.50f;
+
+            cv::parallel_for_(cv::Range(0, rH), [&](const cv::Range& range) {
+                for (int y = range.start; y < range.end; ++y) {
+                    uint8_t* dstRow = shOut.ptr<uint8_t>(y);
+                    if (y < shOffY) {
+                        std::memset(dstRow, 0, static_cast<size_t>(rW));
+                        continue;
+                    }
+                    const uint8_t* bRow = blurRef.ptr<uint8_t>(y - shOffY);
+                    for (int x = 0; x < shOffX && x < rW; ++x) dstRow[x] = 0;
+                    for (int x = shOffX; x < rW; ++x) {
+                        dstRow[x] = static_cast<uint8_t>(bRow[x - shOffX] * kShadowOpacity + 0.5f);
+                    }
+                }
+            });
+
+            if (out_has_shadow) *out_has_shadow = true;
+        }
     }
 
     return hasDirty;
@@ -1230,14 +1351,18 @@ cv::Mat renderOutlineAndFill(
     const int rW = roi.width;
 
     if (p >= 0.9995f) {
+        const bool useSh = params.drop_shadow && !analysis.roi_full_shadow.empty();
+        constexpr float inv255 = 1.0f / 255.0f;
         cv::parallel_for_(cv::Range(0, rH), [&](const cv::Range& range) {
             for (int y = range.start; y < range.end; ++y) {
                 const cv::Vec3f* rgbRow = analysis.roi_straight_rgb.ptr<cv::Vec3f>(y);
                 const float* aRow = analysis.roi_alpha.ptr<float>(y);
+                const uint8_t* shRow = useSh ? analysis.roi_full_shadow.ptr<uint8_t>(y) : nullptr;
                 cv::Vec4f* outRow = out.ptr<cv::Vec4f>(roi.y + y) + roi.x;
                 for (int x = 0; x < rW; ++x) {
                     float a = aRow[x];
-                    outRow[x] = cv::Vec4f(rgbRow[x][0] * a, rgbRow[x][1] * a, rgbRow[x][2] * a, a);
+                    float outA = shRow ? clamp01(a + (shRow[x] * inv255) * (1.0f - a)) : a;
+                    outRow[x] = cv::Vec4f(rgbRow[x][0] * a, rgbRow[x][1] * a, rgbRow[x][2] * a, outA);
                 }
             }
         });
@@ -1245,12 +1370,19 @@ cv::Mat renderOutlineAndFill(
     }
 
     thread_local cv::Mat tlStrokeRgba8;
+    thread_local cv::Mat tlShadowU8;
     tlStrokeRgba8.create(rH, rW, CV_8UC4);
+    if (params.drop_shadow) tlShadowU8.create(rH, rW, CV_8UC1);
     cv::Mat& strokeRgba8 = tlStrokeRgba8;
+    cv::Mat& shadowU8 = tlShadowU8;
 
     std::vector<float> groupFill;
     cv::Rect dirtyBox;
-    bool hasStrokes = renderStrokesRGBA8(analysis, params, groupFill, strokeRgba8, dirtyBox);
+    bool hasShadow = false;
+    bool hasStrokes = renderStrokesRGBA8(
+        analysis, params, groupFill, strokeRgba8, dirtyBox,
+        params.drop_shadow ? &shadowU8 : nullptr, &hasShadow
+    );
 
     constexpr float inv255 = 1.0f / 255.0f;
     cv::parallel_for_(cv::Range(0, rH), [&](const cv::Range& range) {
@@ -1259,15 +1391,18 @@ cv::Mat renderOutlineAndFill(
             const float* fgA = analysis.roi_alpha.ptr<float>(y);
             const int16_t* gMap = analysis.roi_group_map.ptr<int16_t>(y);
             const cv::Vec4b* sRow = hasStrokes ? strokeRgba8.ptr<cv::Vec4b>(y) : nullptr;
+            const uint8_t* shRow = hasShadow ? shadowU8.ptr<uint8_t>(y) : nullptr;
             cv::Vec4f* dst = out.ptr<cv::Vec4f>(roi.y + y) + roi.x;
 
             for (int x = 0; x < rW; ++x) {
                 int g = gMap[x];
                 float fillFactor = (g >= 0 && g < static_cast<int>(groupFill.size())) ? groupFill[g] : 0.0f;
                 float fa = fgA[x] * fillFactor;
+                float shA = shRow ? (shRow[x] * inv255) : 0.0f;
                 float fr = fgRgb[x][0] * fa;
                 float fg = fgRgb[x][1] * fa;
                 float fb = fgRgb[x][2] * fa;
+                float baseA = clamp01(fa + shA * (1.0f - fa));
 
                 if (sRow && sRow[x][3] > 0) {
                     float sr = sRow[x][0] * inv255;
@@ -1279,10 +1414,10 @@ cv::Mat renderOutlineAndFill(
                         sr + fr * invSa,
                         sg + fg * invSa,
                         sb + fb * invSa,
-                        clamp01(sa + fa * invSa)
+                        clamp01(sa + baseA * invSa)
                     );
                 } else {
-                    dst[x] = cv::Vec4f(fr, fg, fb, fa);
+                    dst[x] = cv::Vec4f(fr, fg, fb, baseA);
                 }
             }
         }

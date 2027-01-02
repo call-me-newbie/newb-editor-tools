@@ -23,4 +23,6 @@ sudo cp -R "$BUNDLE_SRC" "$DEST_DIR/"
 
 echo ""
 echo "Installed to $DEST_DIR/$BUNDLE_NAME"
-echo "Restart DaVinci Resolve and find your plugins under: Effects -> Open FX -> Newb Editor Tools"
+echo "Restart DaVinci Resolve and find your plugins under:"
+echo "  Filters:    Effects -> Open FX -> Newb Editor Tools"
+echo "  Simple CTA: Effects -> Toolbox -> Generators -> Newb Editor Tools"

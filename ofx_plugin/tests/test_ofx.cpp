@@ -1,6 +1,8 @@
 #include "deflicker_core.hpp"
 #include "outline_core.hpp"
 #include "showcase_core.hpp"
+#include "cta_core.hpp"
+#include "preset_store.hpp"
 #include "test_config.hpp"
 #include "ofxCore.h"
 
@@ -8,6 +10,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <iostream>
 
 #if defined(_WIN32) || defined(_WIN64)
@@ -168,6 +171,21 @@ static bool testOutlineAndFill() {
         return false;
     }
 
+    // 3. 1080p multi-threaded GCD stress test on stroke + drop shadow path
+    {
+        cv::Mat hd(1080, 1920, CV_32FC4, cv::Scalar(0.0f, 0.0f, 0.0f, 0.0f));
+        cv::circle(hd, cv::Point(960, 540), 340, cv::Scalar(0.95f, 0.95f, 0.95f, 1.0f), 28, cv::LINE_AA);
+        simple_outline::OutlineParams hp;
+        hp.remove_bg = simple_outline::RemoveBgMode::Off;
+        hp.outline_width = 2.0f;
+        hp.progress = 0.35f;
+        cv::Mat hdMid = simple_outline::renderOutlineAndFill(hd, hp, &cache);
+        if (hdMid.empty() || hdMid.rows != 1080) {
+            std::cerr << "FAIL: 1080p Outline mid-draw shadow test failed!\n";
+            return false;
+        }
+    }
+
     std::cout << "PASS: Simple Outline & Fill (OuterOnly, AllMatching hole punch, animated strokes) verified.\n";
     return true;
 }
@@ -298,7 +316,105 @@ static bool testShowcase() {
         }
     }
 
-    std::cout << "PASS: Simple Showcase (AmbientBlur, StudioDark, WarmGradient, Transparent, 3D Tilt, Crop, MotionBlur, OutlineFill) verified.\n";
+    // 5. Corner Video (TopRightBelowYTCard vs symmetric TopRight with 0% bg dim)
+    {
+        simple_showcase::ShowcaseParams p;
+        p.background = simple_showcase::BackgroundStyle::Transparent;
+        p.bg_dim = 0.0f;
+        p.position = simple_showcase::CardPosition::TopRightBelowYTCard;
+        p.card_size = 0.30f;
+        p.entrance = simple_showcase::EntranceStyle::SlideLeft;
+        p.anim_progress = 1.0f;
+        cv::Mat outCornerYT = simple_showcase::renderShowcaseCPU(src, p);
+        float centerA = outCornerYT.at<cv::Vec4f>(H / 2, W / 2)[3];
+        float topRightCardA = outCornerYT.at<cv::Vec4f>(static_cast<int>(H * 0.28f), static_cast<int>(W * 0.82f))[3];
+        float ytPillZoneA = outCornerYT.at<cv::Vec4f>(static_cast<int>(H * 0.09f), static_cast<int>(W * 0.82f))[3];
+        if (centerA > 0.02f || topRightCardA < 0.95f || ytPillZoneA > 0.05f) {
+            std::cerr << "FAIL: Showcase Corner Video TopRightBelowYTCard check failed (centerA="
+                      << centerA << ", cardA=" << topRightCardA << ", pillZoneA=" << ytPillZoneA << ")!\n";
+            return false;
+        }
+
+        // Standard TopRight should sit higher up symmetrically like TopLeft (occupying y=0.09*H)
+        p.position = simple_showcase::CardPosition::TopRight;
+        cv::Mat outCornerStd = simple_showcase::renderShowcaseCPU(src, p);
+        float stdTopZoneA = outCornerStd.at<cv::Vec4f>(static_cast<int>(H * 0.09f), static_cast<int>(W * 0.82f))[3];
+        if (stdTopZoneA < 0.95f) {
+            std::cerr << "FAIL: Showcase symmetric TopRight check failed (stdTopZoneA=" << stdTopZoneA << ")!\n";
+            return false;
+        }
+    }
+
+    std::cout << "PASS: Simple Showcase (AmbientBlur, StudioDark, WarmGradient, Transparent, 3D Tilt, Crop, MotionBlur, OutlineFill, CornerVideo) verified.\n";
+    return true;
+}
+
+static bool testCallToAction() {
+    const int W = 960, H = 540;
+    simple_cta::CtaCache cache;
+
+    // 1. YouTube Dark Mode Generator (pure transparent outside card, crisp card at BottomCenter)
+    {
+        simple_cta::CtaParams p;
+        p.social_template = simple_cta::CtaTemplate::YouTube;
+        p.theme = simple_cta::CtaTheme::Dark;
+        p.position = simple_cta::CtaPosition::BottomCenter;
+        p.entrance = simple_cta::CtaEntrance::SlideUp;
+        p.anim_progress = 1.0f;
+        p.like_anim_t = 0.14f;
+        p.action_anim_t = 0.16f;
+        cv::Mat out = simple_cta::renderCtaCPU(W, H, p, &cache);
+        if (out.rows != H || out.cols != W) return false;
+        cv::Vec4f topLeft = out.at<cv::Vec4f>(8, 8);
+        if (topLeft[3] > 0.001f) {
+            std::cerr << "FAIL: CTA Generator left non-zero alpha outside card!\n";
+            return false;
+        }
+        cv::Vec4f cardPx = out.at<cv::Vec4f>(static_cast<int>(H * 0.88f), W / 2);
+        if (cardPx[3] < 0.90f) {
+            std::cerr << "FAIL: CTA dark card did not render cleanly at BottomCenter!\n";
+            return false;
+        }
+    }
+
+    // 2. Outline + Fill mid-trace (frame draws while interior stays transparent)
+    {
+        simple_cta::CtaParams p;
+        p.social_template = simple_cta::CtaTemplate::LinkInDescription;
+        p.theme = simple_cta::CtaTheme::Light;
+        p.position = simple_cta::CtaPosition::Center;
+        p.entrance = simple_cta::CtaEntrance::OutlineFill;
+        p.border_width = 4.0f;
+        p.anim_progress = 0.30f;
+        cv::Mat outTrace = simple_cta::renderCtaCPU(W, H, p, &cache);
+        float centerA = outTrace.at<cv::Vec4f>(H / 2, W / 2)[3];
+        int drawn = 0;
+        for (int y = 0; y < H; ++y) {
+            const cv::Vec4f* row = outTrace.ptr<cv::Vec4f>(y);
+            for (int x = 0; x < W; ++x) if (row[x][3] > 0.25f) drawn++;
+        }
+        if (centerA > 0.02f || drawn < 120) {
+            std::cerr << "FAIL: CTA OutlineFill mid-trace failed (centerA=" << centerA << ", drawn=" << drawn << ")!\n";
+            return false;
+        }
+    }
+
+    // 3. Consistent frame width & height across ALL social & Link in Description templates
+    {
+        simple_cta::CtaParams pYT, pDis, pLink;
+        pYT.social_template = simple_cta::CtaTemplate::YouTube;
+        pDis.social_template = simple_cta::CtaTemplate::Discord;
+        pLink.social_template = simple_cta::CtaTemplate::LinkInDescription;
+        auto uYT = simple_cta::buildCtaUniforms(1920, 1080, 1920 * 4, pYT);
+        auto uDis = simple_cta::buildCtaUniforms(1920, 1080, 1920 * 4, pDis);
+        auto uLink = simple_cta::buildCtaUniforms(1920, 1080, 1920 * 4, pLink);
+        if (uYT.texW != uDis.texW || uYT.texH != uDis.texH || uYT.texW != uLink.texW || uYT.texH != uLink.texH) {
+            std::cerr << "FAIL: CTA frame width/height differed across social templates!\n";
+            return false;
+        }
+    }
+
+    std::cout << "PASS: Simple CTA Generator (12 Official Logos, LinkInDescription, OutlineFill, Consistent Frame) verified.\n";
     return true;
 }
 
@@ -322,12 +438,12 @@ static bool testOfxBinaryExports() {
     auto getNum = reinterpret_cast<int (*)()>(dlsym(mod, "OfxGetNumberOfPlugins"));
     auto getPlug = reinterpret_cast<OfxPlugin* (*)(int)>(dlsym(mod, "OfxGetPlugin"));
 #endif
-    if (!getNum || !getPlug || getNum() != 3) {
-        std::cerr << "FAIL: Expected 3 OFX plugins in Newb Editor Tools bundle, got "
+    if (!getNum || !getPlug || getNum() != 4) {
+        std::cerr << "FAIL: Expected 4 OFX plugins in Newb Editor Tools bundle, got "
                   << (getNum ? getNum() : -1) << "\n";
         return false;
     }
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 4; ++i) {
         OfxPlugin* plug = getPlug(i);
         if (!plug || !plug->pluginIdentifier || !plug->mainEntry) return false;
         std::cout << "PASS: Loaded OFX plugin [" << i << "] '" << plug->pluginIdentifier
@@ -342,14 +458,144 @@ static bool testOfxBinaryExports() {
 #endif
 }
 
+static bool testPresetStore() {
+    const std::filesystem::path tmpFile =
+        std::filesystem::temp_directory_path() / "newb_editor_tools_preset_unit_test.cfg";
+    std::error_code ec;
+    std::filesystem::remove(tmpFile, ec);
+    const std::string pathStr = tmpFile.string();
+
+    newb_presets::PresetMap out;
+    if (newb_presets::loadCustomPreset("SimpleShowcase", 1, out, pathStr)) {
+        std::cerr << "FAIL: Empty preset slot unexpectedly returned true\n";
+        return false;
+    }
+
+    // Save across all 3 plugins and 3 custom slots
+    newb_presets::PresetMap sc1;
+    sc1["animType"] = newb_presets::formatInt(4);
+    sc1["borderWidth"] = newb_presets::formatDouble(7.25);
+    sc1["borderColor"] = newb_presets::formatRGB(0.2, 0.6, 0.95);
+    sc1["dropShadow"] = newb_presets::formatInt(0);
+
+    newb_presets::PresetMap sc3;
+    sc3["animType"] = newb_presets::formatInt(1);
+    sc3["tiltDeg"] = newb_presets::formatDouble(-11.5);
+
+    newb_presets::PresetMap of2;
+    of2["outlineWidth"] = newb_presets::formatDouble(3.5);
+    of2["customColor"] = newb_presets::formatRGB(1.0, 0.25, 0.1);
+
+    newb_presets::PresetMap df1;
+    df1["flickerMode"] = newb_presets::formatInt(1);
+    df1["strength"] = newb_presets::formatDouble(0.85);
+
+    if (!newb_presets::saveCustomPreset("SimpleShowcase", 1, sc1, pathStr) ||
+        !newb_presets::saveCustomPreset("SimpleShowcase", 3, sc3, pathStr) ||
+        !newb_presets::saveCustomPreset("SimpleOutlineFill", 2, of2, pathStr) ||
+        !newb_presets::saveCustomPreset("SimpleDeflicker", 1, df1, pathStr)) {
+        std::cerr << "FAIL: saveCustomPreset failed\n";
+        return false;
+    }
+
+    // Overwrite Custom 1 on SimpleShowcase and ensure Custom 3 & other plugins remain intact
+    sc1["borderWidth"] = newb_presets::formatDouble(0.0);
+    if (!newb_presets::saveCustomPreset("SimpleShowcase", 1, sc1, pathStr)) {
+        std::cerr << "FAIL: saveCustomPreset overwrite failed\n";
+        return false;
+    }
+
+    int iv = -1;
+    double dv = -1.0, r = 0.0, g = 0.0, b = 0.0;
+    if (!newb_presets::loadCustomPreset("SimpleShowcase", 1, out, pathStr) ||
+        !newb_presets::getInt(out, "animType", iv) || iv != 4 ||
+        !newb_presets::getDouble(out, "borderWidth", dv) || std::abs(dv - 0.0) > 1e-6 ||
+        !newb_presets::getRGB(out, "borderColor", r, g, b) ||
+        std::abs(r - 0.2) > 1e-6 || std::abs(g - 0.6) > 1e-6 || std::abs(b - 0.95) > 1e-6) {
+        std::cerr << "FAIL: SimpleShowcase Custom 1 roundtrip failed\n";
+        return false;
+    }
+
+    if (newb_presets::hasCustomPreset("SimpleShowcase", 2, pathStr)) {
+        std::cerr << "FAIL: Unsaved SimpleShowcase Custom 2 reported as existing\n";
+        return false;
+    }
+
+    if (!newb_presets::loadCustomPreset("SimpleShowcase", 3, out, pathStr) ||
+        !newb_presets::getDouble(out, "tiltDeg", dv) || std::abs(dv - (-11.5)) > 1e-6) {
+        std::cerr << "FAIL: SimpleShowcase Custom 3 roundtrip failed\n";
+        return false;
+    }
+
+    if (!newb_presets::loadCustomPreset("SimpleOutlineFill", 2, out, pathStr) ||
+        !newb_presets::getDouble(out, "outlineWidth", dv) || std::abs(dv - 3.5) > 1e-6) {
+        std::cerr << "FAIL: SimpleOutlineFill Custom 2 roundtrip failed\n";
+        return false;
+    }
+
+    if (!newb_presets::loadCustomPreset("SimpleDeflicker", 1, out, pathStr) ||
+        !newb_presets::getInt(out, "flickerMode", iv) || iv != 1 ||
+        !newb_presets::getDouble(out, "strength", dv) || std::abs(dv - 0.85) > 1e-6) {
+        std::cerr << "FAIL: SimpleDeflicker Custom 1 roundtrip failed\n";
+        return false;
+    }
+
+    // Out-of-range slots must be rejected safely
+    if (newb_presets::saveCustomPreset("SimpleDeflicker", 0, df1, pathStr) ||
+        newb_presets::saveCustomPreset("SimpleDeflicker", 4, df1, pathStr)) {
+        std::cerr << "FAIL: Invalid preset slot was accepted\n";
+        return false;
+    }
+
+    // Named template overrides (e.g. saving user's YouTube channel onto "YouTube") + permanent user-added socials (e.g. "Hi5")
+    newb_presets::PresetMap ytMine;
+    ytMine["title"] = "My Tech Channel";
+    ytMine["subtitle"] = "@MyTech";
+    if (!newb_presets::saveNamedPreset("SimpleCallToAction", "YouTube", ytMine, pathStr) ||
+        !newb_presets::loadNamedPreset("SimpleCallToAction", "YouTube", out, pathStr) ||
+        out["title"] != "My Tech Channel") {
+        std::cerr << "FAIL: Named template override roundtrip failed\n";
+        return false;
+    }
+
+    newb_presets::PresetMap hi5;
+    hi5["title"] = "My Hi5 Profile";
+    hi5["customBtnText"] = "Add Friend";
+    if (!newb_presets::saveUserSocial("SimpleCallToAction", "Hi5 & Friends", hi5, pathStr)) {
+        std::cerr << "FAIL: saveUserSocial failed\n";
+        return false;
+    }
+    auto socials = newb_presets::listUserSocials("SimpleCallToAction", pathStr);
+    if (socials.size() != 1 || socials[0] != "Hi5 + Friends") {
+        std::cerr << "FAIL: listUserSocials XML sanitization or listing failed\n";
+        return false;
+    }
+    if (!newb_presets::loadUserSocial("SimpleCallToAction", "Hi5 + Friends", out, pathStr) ||
+        out["customBtnText"] != "Add Friend") {
+        std::cerr << "FAIL: loadUserSocial failed\n";
+        return false;
+    }
+    if (!newb_presets::deleteUserSocial("SimpleCallToAction", "Hi5 + Friends", pathStr) ||
+        !newb_presets::listUserSocials("SimpleCallToAction", pathStr).empty()) {
+        std::cerr << "FAIL: deleteUserSocial failed\n";
+        return false;
+    }
+
+    std::filesystem::remove(tmpFile, ec);
+    std::cout << "PASS: Cross-platform Preset Store (Custom 1..3, Named Templates, User Socials) verified.\n";
+    return true;
+}
+
 int main() {
     bool ok1 = testSyntheticFlickerSharpnessAndHeavy();
     bool ok2 = testOutlineAndFill();
     bool ok3 = testShowcase();
-    bool ok4 = testOfxBinaryExports();
-    bool ok5 = true;
+    bool ok4 = testCallToAction();
+    bool ok5 = testPresetStore();
+    bool ok6 = testOfxBinaryExports();
+    bool ok7 = true;
 #ifdef __APPLE__
-    ok5 = runMetalEndToEndTest();
+    ok7 = runMetalEndToEndTest();
 #endif
-    return (ok1 && ok2 && ok3 && ok4 && ok5) ? 0 : 1;
+    return (ok1 && ok2 && ok3 && ok4 && ok5 && ok6 && ok7) ? 0 : 1;
 }

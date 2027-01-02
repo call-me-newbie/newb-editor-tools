@@ -1,4 +1,5 @@
 #include "deflicker_core.hpp"
+#include "preset_store.hpp"
 #ifdef __APPLE__
   #include "metal_backend.hpp"
 #else
@@ -29,6 +30,8 @@ constexpr const char* kPluginIdentifier = "org.simpledeflicker.ofx.SimpleDeflick
 constexpr int kPluginVersionMajor = 2;
 constexpr int kPluginVersionMinor = 0;
 
+constexpr const char* kParamTemplate = "dfPreset";
+constexpr const char* kParamSavePreset = "dfSavePreset";
 constexpr const char* kParamMode = "flickerMode";
 constexpr const char* kParamStrength = "strength";
 constexpr const char* kParamKeepSharpness = "keepSharpness";
@@ -41,6 +44,8 @@ const OfxParameterSuiteV1* gParamSuite = nullptr;
 struct InstanceData {
     OfxImageClipHandle srcClip = nullptr;
     OfxImageClipHandle dstClip = nullptr;
+    OfxParamHandle templateParam = nullptr;
+    OfxParamHandle savePresetParam = nullptr;
     OfxParamHandle modeParam = nullptr;
     OfxParamHandle strengthParam = nullptr;
     OfxParamHandle keepSharpnessParam = nullptr;
@@ -292,6 +297,35 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
     OfxParamSetHandle paramSet = nullptr;
     gEffectSuite->getParamSet(effect, &paramSet);
 
+    // 0. Template
+    {
+        OfxPropertySetHandle p = nullptr;
+        gParamSuite->paramDefine(paramSet, kOfxParamTypeChoice, kParamTemplate, &p);
+        gPropSuite->propSetString(p, kOfxPropLabel, 0, "Template");
+        gPropSuite->propSetString(
+            p, kOfxParamPropHint, 0,
+            "Pick Default to restore original settings, or load your saved Custom #1, Custom #2, or Custom #3 preset."
+        );
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 0, "Default");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 1, "Custom #1");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 2, "Custom #2");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 3, "Custom #3");
+        gPropSuite->propSetInt(p, kOfxParamPropAnimates, 0, 0);
+        gPropSuite->propSetString(p, kOfxParamPropCacheInvalidation, 0, kOfxParamInvalidateAll);
+        gPropSuite->propSetInt(p, kOfxParamPropDefault, 0, 0);
+    }
+    {
+        OfxPropertySetHandle p = nullptr;
+        gParamSuite->paramDefine(paramSet, kOfxParamTypePushButton, kParamSavePreset, &p);
+        gPropSuite->propSetString(p, kOfxPropLabel, 0, "Save Custom Preset");
+        gPropSuite->propSetString(
+            p, kOfxParamPropHint, 0,
+            "Saves all current settings into the selected Custom #1, Custom #2, or Custom #3 slot. "
+            "Disabled while Default is selected."
+        );
+        gPropSuite->propSetInt(p, kOfxParamPropEnabled, 0, 0);
+    }
+
     // 1. Flicker Mode (plain-English choice + hover tooltip)
     {
         OfxPropertySetHandle p = nullptr;
@@ -344,6 +378,16 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
     return kOfxStatOK;
 }
 
+void updateSaveButtonEnabled(InstanceData* data) {
+    if (!data || !data->templateParam || !data->savePresetParam) return;
+    int tpl = 0;
+    gParamSuite->paramGetValue(data->templateParam, &tpl);
+    OfxPropertySetHandle saveProps = nullptr;
+    if (gParamSuite->paramGetPropertySet(data->savePresetParam, &saveProps) == kOfxStatOK && saveProps) {
+        gPropSuite->propSetInt(saveProps, kOfxParamPropEnabled, 0, (tpl >= 1 && tpl <= 3) ? 1 : 0);
+    }
+}
+
 OfxStatus actionCreateInstance(OfxImageEffectHandle effect) {
     auto* data = new InstanceData();
     gEffectSuite->clipGetHandle(effect, kOfxImageEffectSimpleSourceClipName, &data->srcClip, nullptr);
@@ -351,6 +395,8 @@ OfxStatus actionCreateInstance(OfxImageEffectHandle effect) {
 
     OfxParamSetHandle paramSet = nullptr;
     gEffectSuite->getParamSet(effect, &paramSet);
+    gParamSuite->paramGetHandle(paramSet, kParamTemplate, &data->templateParam, nullptr);
+    gParamSuite->paramGetHandle(paramSet, kParamSavePreset, &data->savePresetParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamMode, &data->modeParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamStrength, &data->strengthParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamKeepSharpness, &data->keepSharpnessParam, nullptr);
@@ -358,6 +404,7 @@ OfxStatus actionCreateInstance(OfxImageEffectHandle effect) {
     OfxPropertySetHandle effectProps = nullptr;
     gEffectSuite->getPropertySet(effect, &effectProps);
     gPropSuite->propSetPointer(effectProps, kOfxPropInstanceData, 0, data);
+    updateSaveButtonEnabled(data);
     return kOfxStatOK;
 }
 
@@ -367,6 +414,66 @@ OfxStatus actionDestroyInstance(OfxImageEffectHandle effect) {
     OfxPropertySetHandle effectProps = nullptr;
     gEffectSuite->getPropertySet(effect, &effectProps);
     gPropSuite->propSetPointer(effectProps, kOfxPropInstanceData, 0, nullptr);
+    return kOfxStatOK;
+}
+
+OfxStatus actionInstanceChanged(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs) {
+    InstanceData* data = getInstanceData(effect);
+    if (!data) return kOfxStatOK;
+
+    char* propName = nullptr;
+    char* changeReason = nullptr;
+    gPropSuite->propGetString(inArgs, kOfxPropName, 0, &propName);
+    gPropSuite->propGetString(inArgs, kOfxPropChangeReason, 0, &changeReason);
+    if (propName && std::strcmp(propName, kParamTemplate) == 0) {
+        updateSaveButtonEnabled(data);
+    }
+
+    if (!propName || !changeReason || std::strcmp(changeReason, kOfxChangeUserEdited) != 0) {
+        return kOfxStatOK;
+    }
+
+    if (std::strcmp(propName, kParamSavePreset) == 0) {
+        int tpl = 0;
+        gParamSuite->paramGetValue(data->templateParam, &tpl);
+        if (tpl < 1 || tpl > 3) return kOfxStatOK;
+        const int targetSlot = tpl;
+
+        int mode = 0;
+        double strength = 1.0, keepSharpness = 1.0;
+        gParamSuite->paramGetValue(data->modeParam, &mode);
+        gParamSuite->paramGetValue(data->strengthParam, &strength);
+        gParamSuite->paramGetValue(data->keepSharpnessParam, &keepSharpness);
+
+        newb_presets::PresetMap vals;
+        vals["flickerMode"] = newb_presets::formatInt(mode);
+        vals["strength"] = newb_presets::formatDouble(strength);
+        vals["keepSharpness"] = newb_presets::formatDouble(keepSharpness);
+
+        newb_presets::saveCustomPreset("SimpleDeflicker", targetSlot, vals);
+        return kOfxStatOK;
+    }
+
+    if (std::strcmp(propName, kParamTemplate) == 0) {
+        int tpl = 0;
+        gParamSuite->paramGetValue(data->templateParam, &tpl);
+
+        if (tpl == 0) {
+            gParamSuite->paramSetValue(data->modeParam, 0);
+            gParamSuite->paramSetValue(data->strengthParam, 1.0);
+            gParamSuite->paramSetValue(data->keepSharpnessParam, 1.0);
+        } else if (tpl >= 1 && tpl <= 3) {
+            newb_presets::PresetMap vals;
+            if (newb_presets::loadCustomPreset("SimpleDeflicker", tpl, vals)) {
+                int iv = 0;
+                double dv = 0.0;
+                if (newb_presets::getInt(vals, "flickerMode", iv)) gParamSuite->paramSetValue(data->modeParam, std::clamp(iv, 0, 1));
+                if (newb_presets::getDouble(vals, "strength", dv)) gParamSuite->paramSetValue(data->strengthParam, std::clamp(dv, 0.0, 1.0));
+                if (newb_presets::getDouble(vals, "keepSharpness", dv)) gParamSuite->paramSetValue(data->keepSharpnessParam, std::clamp(dv, 0.0, 1.0));
+            }
+        }
+    }
+
     return kOfxStatOK;
 }
 
@@ -638,6 +745,7 @@ OfxStatus pluginMain(
     if (std::strcmp(action, kOfxImageEffectActionDescribeInContext) == 0) return actionDescribeInContext(effect);
     if (std::strcmp(action, kOfxActionCreateInstance) == 0) return actionCreateInstance(effect);
     if (std::strcmp(action, kOfxActionDestroyInstance) == 0) return actionDestroyInstance(effect);
+    if (std::strcmp(action, kOfxActionInstanceChanged) == 0) return actionInstanceChanged(effect, inArgs);
     if (std::strcmp(action, kOfxImageEffectActionGetFramesNeeded) == 0) return actionGetFramesNeeded(effect, inArgs, outArgs);
     if (std::strcmp(action, kOfxImageEffectActionGetClipPreferences) == 0) return actionGetClipPreferences(effect, outArgs);
     if (std::strcmp(action, kOfxImageEffectActionIsIdentity) == 0) return actionIsIdentity(effect, inArgs, outArgs);

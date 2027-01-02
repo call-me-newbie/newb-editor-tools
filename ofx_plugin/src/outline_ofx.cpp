@@ -1,4 +1,5 @@
 #include "outline_core.hpp"
+#include "preset_store.hpp"
 #ifdef __APPLE__
   #include "outline_metal.hpp"
 #else
@@ -24,6 +25,8 @@ constexpr const char* kPluginIdentifier = "org.newbeditortools.ofx.SimpleOutline
 constexpr int kPluginVersionMajor = 1;
 constexpr int kPluginVersionMinor = 0;
 
+constexpr const char* kParamTemplate = "ofPreset";
+constexpr const char* kParamSavePreset = "ofSavePreset";
 constexpr const char* kParamDrawOrder = "drawOrder";
 constexpr const char* kParamAnimMode = "animationMode";
 constexpr const char* kParamDurationSec = "durationSec";
@@ -31,6 +34,7 @@ constexpr const char* kParamOutlineWidth = "outlineWidth";
 constexpr const char* kParamOutlineColorMode = "outlineColorMode";
 constexpr const char* kParamCustomColor = "customColor";
 constexpr const char* kParamRemoveBg = "removeBgMode";
+constexpr const char* kParamDropShadow = "ofDropShadow";
 constexpr const char* kParamRangeSig = "ofRangeSig";
 
 OfxHost* gHost = nullptr;
@@ -42,6 +46,8 @@ const OfxTimeLineSuiteV1* gTimeLineSuite = nullptr;
 struct InstanceData {
     OfxImageClipHandle srcClip = nullptr;
     OfxImageClipHandle dstClip = nullptr;
+    OfxParamHandle templateParam = nullptr;
+    OfxParamHandle savePresetParam = nullptr;
     OfxParamHandle drawOrderParam = nullptr;
     OfxParamHandle animModeParam = nullptr;
     OfxParamHandle durationSecParam = nullptr;
@@ -49,6 +55,7 @@ struct InstanceData {
     OfxParamHandle outlineColorModeParam = nullptr;
     OfxParamHandle customColorParam = nullptr;
     OfxParamHandle removeBgParam = nullptr;
+    OfxParamHandle dropShadowParam = nullptr;
     OfxParamHandle rangeSigParam = nullptr;
     simple_outline::OutlineCache cache;
 };
@@ -296,6 +303,35 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
     OfxParamSetHandle paramSet = nullptr;
     gEffectSuite->getParamSet(effect, &paramSet);
 
+    // 0. Template
+    {
+        OfxPropertySetHandle p = nullptr;
+        gParamSuite->paramDefine(paramSet, kOfxParamTypeChoice, kParamTemplate, &p);
+        gPropSuite->propSetString(p, kOfxPropLabel, 0, "Template");
+        gPropSuite->propSetString(
+            p, kOfxParamPropHint, 0,
+            "Pick Default to restore original settings, or load your saved Custom #1, Custom #2, or Custom #3 preset."
+        );
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 0, "Default");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 1, "Custom #1");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 2, "Custom #2");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 3, "Custom #3");
+        gPropSuite->propSetInt(p, kOfxParamPropAnimates, 0, 0);
+        gPropSuite->propSetString(p, kOfxParamPropCacheInvalidation, 0, kOfxParamInvalidateAll);
+        gPropSuite->propSetInt(p, kOfxParamPropDefault, 0, 0);
+    }
+    {
+        OfxPropertySetHandle p = nullptr;
+        gParamSuite->paramDefine(paramSet, kOfxParamTypePushButton, kParamSavePreset, &p);
+        gPropSuite->propSetString(p, kOfxPropLabel, 0, "Save Custom Preset");
+        gPropSuite->propSetString(
+            p, kOfxParamPropHint, 0,
+            "Saves all current settings into the selected Custom #1, Custom #2, or Custom #3 slot. "
+            "Disabled while Default is selected."
+        );
+        gPropSuite->propSetInt(p, kOfxParamPropEnabled, 0, 0);
+    }
+
     // 1. Draw Order
     {
         OfxPropertySetHandle p = nullptr;
@@ -353,10 +389,10 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
             "Thickness of the animated outline stroke."
         );
         gPropSuite->propSetDouble(p, kOfxParamPropDefault, 0, 1.0);
-        gPropSuite->propSetDouble(p, kOfxParamPropMin, 0, 0.5);
-        gPropSuite->propSetDouble(p, kOfxParamPropMax, 0, 15.0);
+        gPropSuite->propSetDouble(p, kOfxParamPropMin, 0, 1.0);
+        gPropSuite->propSetDouble(p, kOfxParamPropMax, 0, 5.0);
         gPropSuite->propSetDouble(p, kOfxParamPropDisplayMin, 0, 1.0);
-        gPropSuite->propSetDouble(p, kOfxParamPropDisplayMax, 0, 10.0);
+        gPropSuite->propSetDouble(p, kOfxParamPropDisplayMax, 0, 5.0);
     }
 
     // 5. Outline Color Mode
@@ -404,6 +440,18 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
         gPropSuite->propSetInt(p, kOfxParamPropDefault, 0, 0);
     }
 
+    // 8. Drop Shadow toggle
+    {
+        OfxPropertySetHandle p = nullptr;
+        gParamSuite->paramDefine(paramSet, kOfxParamTypeBoolean, kParamDropShadow, &p);
+        gPropSuite->propSetString(p, kOfxPropLabel, 0, "Drop Shadow");
+        gPropSuite->propSetString(
+            p, kOfxParamPropHint, 0,
+            "Adds a soft drop shadow behind both the animated outline and the filled text or logo."
+        );
+        gPropSuite->propSetInt(p, kOfxParamPropDefault, 0, 1);
+    }
+
     // Hidden non-persistent clip-range signature so trimming/extending a clip always flushes any host render cache
     {
         OfxPropertySetHandle p = nullptr;
@@ -418,6 +466,16 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
     return kOfxStatOK;
 }
 
+void updateSaveButtonEnabled(InstanceData* data) {
+    if (!data || !data->templateParam || !data->savePresetParam) return;
+    int tpl = 0;
+    gParamSuite->paramGetValue(data->templateParam, &tpl);
+    OfxPropertySetHandle saveProps = nullptr;
+    if (gParamSuite->paramGetPropertySet(data->savePresetParam, &saveProps) == kOfxStatOK && saveProps) {
+        gPropSuite->propSetInt(saveProps, kOfxParamPropEnabled, 0, (tpl >= 1 && tpl <= 3) ? 1 : 0);
+    }
+}
+
 OfxStatus actionCreateInstance(OfxImageEffectHandle effect) {
     auto* data = new InstanceData();
     gEffectSuite->clipGetHandle(effect, kOfxImageEffectSimpleSourceClipName, &data->srcClip, nullptr);
@@ -425,6 +483,8 @@ OfxStatus actionCreateInstance(OfxImageEffectHandle effect) {
 
     OfxParamSetHandle paramSet = nullptr;
     gEffectSuite->getParamSet(effect, &paramSet);
+    gParamSuite->paramGetHandle(paramSet, kParamTemplate, &data->templateParam, nullptr);
+    gParamSuite->paramGetHandle(paramSet, kParamSavePreset, &data->savePresetParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamDrawOrder, &data->drawOrderParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamAnimMode, &data->animModeParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamDurationSec, &data->durationSecParam, nullptr);
@@ -432,11 +492,13 @@ OfxStatus actionCreateInstance(OfxImageEffectHandle effect) {
     gParamSuite->paramGetHandle(paramSet, kParamOutlineColorMode, &data->outlineColorModeParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamCustomColor, &data->customColorParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamRemoveBg, &data->removeBgParam, nullptr);
+    gParamSuite->paramGetHandle(paramSet, kParamDropShadow, &data->dropShadowParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamRangeSig, &data->rangeSigParam, nullptr);
 
     OfxPropertySetHandle effectProps = nullptr;
     gEffectSuite->getPropertySet(effect, &effectProps);
     gPropSuite->propSetPointer(effectProps, kOfxPropInstanceData, 0, data);
+    updateSaveButtonEnabled(data);
     return kOfxStatOK;
 }
 
@@ -535,10 +597,15 @@ ClipRangeInfo resolveActiveClipRange(
 
 OfxStatus actionInstanceChanged(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs) {
     auto* data = getInstanceData(effect);
-    if (!data || !data->rangeSigParam) return kOfxStatOK;
+    if (!data) return kOfxStatOK;
+
     char* propName = nullptr;
+    char* changeReason = nullptr;
     gPropSuite->propGetString(inArgs, kOfxPropName, 0, &propName);
-    if (propName && std::strcmp(propName, kOfxImageEffectSimpleSourceClipName) == 0) {
+    gPropSuite->propGetString(inArgs, kOfxPropChangeReason, 0, &changeReason);
+    if (!propName) return kOfxStatOK;
+
+    if (std::strcmp(propName, kOfxImageEffectSimpleSourceClipName) == 0 && data->rangeSigParam) {
         ClipRangeInfo cr = resolveActiveClipRange(effect, data->srcClip, data->dstClip, 0.0, false);
         int newSig = static_cast<int>((std::llround(cr.start) * 100003LL + std::llround(cr.end)) & 0x7FFFFFFF);
         int curSig = 0;
@@ -546,7 +613,82 @@ OfxStatus actionInstanceChanged(OfxImageEffectHandle effect, OfxPropertySetHandl
         if (newSig != curSig) {
             gParamSuite->paramSetValue(data->rangeSigParam, newSig);
         }
+        return kOfxStatOK;
     }
+
+    if (std::strcmp(propName, kParamTemplate) == 0) {
+        updateSaveButtonEnabled(data);
+    }
+
+    if (!changeReason || std::strcmp(changeReason, kOfxChangeUserEdited) != 0) {
+        return kOfxStatOK;
+    }
+
+    if (std::strcmp(propName, kParamSavePreset) == 0) {
+        int tpl = 0;
+        gParamSuite->paramGetValue(data->templateParam, &tpl);
+        if (tpl < 1 || tpl > 3) return kOfxStatOK;
+        const int targetSlot = tpl;
+
+        int drawOrder = 0, animMode = 0, colorMode = 0, removeBg = 0, dropShadow = 1;
+        double durationSec = 1.5, outlineWidth = 1.0;
+        double customR = 1.0, customG = 1.0, customB = 1.0;
+
+        gParamSuite->paramGetValue(data->drawOrderParam, &drawOrder);
+        gParamSuite->paramGetValue(data->animModeParam, &animMode);
+        gParamSuite->paramGetValue(data->durationSecParam, &durationSec);
+        gParamSuite->paramGetValue(data->outlineWidthParam, &outlineWidth);
+        gParamSuite->paramGetValue(data->outlineColorModeParam, &colorMode);
+        gParamSuite->paramGetValue(data->customColorParam, &customR, &customG, &customB);
+        gParamSuite->paramGetValue(data->removeBgParam, &removeBg);
+        gParamSuite->paramGetValue(data->dropShadowParam, &dropShadow);
+
+        newb_presets::PresetMap vals;
+        vals["drawOrder"] = newb_presets::formatInt(drawOrder);
+        vals["animMode"] = newb_presets::formatInt(animMode);
+        vals["durationSec"] = newb_presets::formatDouble(durationSec);
+        vals["outlineWidth"] = newb_presets::formatDouble(outlineWidth);
+        vals["outlineColorMode"] = newb_presets::formatInt(colorMode);
+        vals["customColor"] = newb_presets::formatRGB(customR, customG, customB);
+        vals["removeBg"] = newb_presets::formatInt(removeBg);
+        vals["dropShadow"] = newb_presets::formatInt(dropShadow);
+
+        newb_presets::saveCustomPreset("SimpleOutlineFill", targetSlot, vals);
+        return kOfxStatOK;
+    }
+
+    if (std::strcmp(propName, kParamTemplate) == 0) {
+        int tpl = 0;
+        gParamSuite->paramGetValue(data->templateParam, &tpl);
+
+        if (tpl == 0) {
+            gParamSuite->paramSetValue(data->drawOrderParam, 0);
+            gParamSuite->paramSetValue(data->animModeParam, 0);
+            gParamSuite->paramSetValue(data->durationSecParam, 1.5);
+            gParamSuite->paramSetValue(data->outlineWidthParam, 1.0);
+            gParamSuite->paramSetValue(data->outlineColorModeParam, 0);
+            gParamSuite->paramSetValue(data->customColorParam, 1.0, 1.0, 1.0);
+            gParamSuite->paramSetValue(data->removeBgParam, 0);
+            gParamSuite->paramSetValue(data->dropShadowParam, 1);
+        } else if (tpl >= 1 && tpl <= 3) {
+            newb_presets::PresetMap vals;
+            if (newb_presets::loadCustomPreset("SimpleOutlineFill", tpl, vals)) {
+                int iv = 0;
+                double dv = 0.0, r = 1.0, g = 1.0, b = 1.0;
+                if (newb_presets::getInt(vals, "drawOrder", iv)) gParamSuite->paramSetValue(data->drawOrderParam, std::clamp(iv, 0, 2));
+                if (newb_presets::getInt(vals, "animMode", iv)) gParamSuite->paramSetValue(data->animModeParam, std::clamp(iv, 0, 2));
+                if (newb_presets::getDouble(vals, "durationSec", dv)) gParamSuite->paramSetValue(data->durationSecParam, std::clamp(dv, 0.2, 10.0));
+                if (newb_presets::getDouble(vals, "outlineWidth", dv)) gParamSuite->paramSetValue(data->outlineWidthParam, std::clamp(dv, 1.0, 5.0));
+                if (newb_presets::getInt(vals, "outlineColorMode", iv)) gParamSuite->paramSetValue(data->outlineColorModeParam, std::clamp(iv, 0, 1));
+                if (newb_presets::getRGB(vals, "customColor", r, g, b)) {
+                    gParamSuite->paramSetValue(data->customColorParam, std::clamp(r, 0.0, 1.0), std::clamp(g, 0.0, 1.0), std::clamp(b, 0.0, 1.0));
+                }
+                if (newb_presets::getInt(vals, "removeBg", iv)) gParamSuite->paramSetValue(data->removeBgParam, std::clamp(iv, 0, 2));
+                if (newb_presets::getInt(vals, "dropShadow", iv)) gParamSuite->paramSetValue(data->dropShadowParam, iv != 0 ? 1 : 0);
+            }
+        }
+    }
+
     return kOfxStatOK;
 }
 
@@ -580,6 +722,7 @@ OfxStatus actionRender(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs)
     int colorModeIdx = 0;
     double customR = 1.0, customG = 1.0, customB = 1.0;
     int removeBg = 0;
+    int dropShadowOn = 1;
 
     gParamSuite->paramGetValueAtTime(data->drawOrderParam, time, &drawOrderIdx);
     gParamSuite->paramGetValueAtTime(data->animModeParam, time, &animModeIdx);
@@ -588,6 +731,7 @@ OfxStatus actionRender(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs)
     gParamSuite->paramGetValueAtTime(data->outlineColorModeParam, time, &colorModeIdx);
     gParamSuite->paramGetValueAtTime(data->customColorParam, time, &customR, &customG, &customB);
     gParamSuite->paramGetValueAtTime(data->removeBgParam, time, &removeBg);
+    gParamSuite->paramGetValueAtTime(data->dropShadowParam, time, &dropShadowOn);
 
     ClipRangeInfo cr = resolveActiveClipRange(effect, data->srcClip, data->dstClip, time, true);
     const double activeStart = cr.start;
@@ -646,7 +790,7 @@ OfxStatus actionRender(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs)
         static_cast<float>(std::clamp(customG, 0.0, 1.0)),
         static_cast<float>(std::clamp(customB, 0.0, 1.0))
     );
-    params.outline_width = static_cast<float>(std::clamp(outlineWidth, 0.5, 15.0));
+    params.outline_width = static_cast<float>(std::clamp(outlineWidth, 1.0, 5.0));
     if (removeBg == 1) {
         params.remove_bg = simple_outline::RemoveBgMode::AllMatching;
     } else if (removeBg == 2) {
@@ -654,6 +798,7 @@ OfxStatus actionRender(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs)
     } else {
         params.remove_bg = simple_outline::RemoveBgMode::Off;
     }
+    params.drop_shadow = (dropShadowOn != 0);
     params.progress = static_cast<float>(progress);
 
 #ifdef __APPLE__

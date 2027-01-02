@@ -5,7 +5,7 @@
 
 #define MyAppName "Newb Editor Tools"
 #define MyAppPublisher "Newb Editor Tools"
-#define MyAppVersion "2.0"
+#define MyAppVersion "2.1"
 
 #ifndef BundleDir
   #define BundleDir "..\build\Newb Editor Tools.ofx.bundle"
@@ -41,8 +41,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 WelcomeLabel1=Install {#MyAppName}
-WelcomeLabel2=This will install {#MyAppName}, a free OpenFX plugin suite for DaVinci Resolve Free and Studio including Simple Deflicker, Simple Outline + Fill, and Simple Showcase.%n%nClick Next to install.
-FinishedLabel=Newb Editor Tools has been installed.%n%nNext steps:%n1. Restart DaVinci Resolve if it is currently open.%n2. Go to Effects > Open FX > Newb Editor Tools.%n3. Drag Simple Deflicker, Simple Outline + Fill, or Simple Showcase onto any clip.
+WelcomeLabel2=This will install {#MyAppName}, a free OpenFX plugin suite for DaVinci Resolve Free and Studio including Simple Deflicker, Simple Outline + Fill, Simple Showcase, and Simple CTA.%n%nClick Next to install.
+FinishedLabel=Newb Editor Tools has been installed.%n%nNext steps:%n1. Restart DaVinci Resolve if it is currently open.%n2. Go to Effects > Open FX > Newb Editor Tools (or Toolbox > Generators > Newb Editor Tools for Simple CTA).%n3. Drag any filter onto a clip, or drag Simple CTA straight onto Track V2.
 
 [InstallDelete]
 ; Clean out any previous installations cleanly before copying the updated bundle

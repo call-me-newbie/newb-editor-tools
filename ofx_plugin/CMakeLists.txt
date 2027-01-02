@@ -206,6 +206,68 @@ else()
     target_compile_options(showcase_core PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
 endif()
 
+add_library(preset_store STATIC
+    src/preset_store.cpp
+    src/preset_store.hpp
+)
+target_include_directories(preset_store PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+if(MSVC)
+    target_compile_definitions(preset_store PUBLIC NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(preset_store PRIVATE /O2 /W3)
+else()
+    target_compile_options(preset_store PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
+endif()
+
+set(CTA_CORE_SOURCES
+    src/cta_core.cpp
+    src/cta_core.hpp
+    src/cta_fonts.cpp
+    src/cta_fonts.hpp
+    src/cta_logos.cpp
+    src/cta_logos.hpp
+    src/cta_opencl.cpp
+    src/cta_opencl.hpp
+    src/file_dialog.hpp
+)
+if(APPLE)
+    list(APPEND CTA_CORE_SOURCES
+        src/cta_metal.mm
+        src/cta_metal.hpp
+        src/file_dialog_mac.mm
+    )
+    set_source_files_properties(src/cta_metal.mm src/file_dialog_mac.mm PROPERTIES
+        COMPILE_FLAGS "-fobjc-arc"
+    )
+else()
+    list(APPEND CTA_CORE_SOURCES
+        src/file_dialog_other.cpp
+    )
+endif()
+
+add_library(cta_core STATIC ${CTA_CORE_SOURCES})
+target_include_directories(cta_core PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb"
+    ${DEFLICKER_OPENCV_INCLUDES}
+)
+target_link_libraries(cta_core PUBLIC ${DEFLICKER_OPENCV_LIBS})
+if(APPLE)
+    target_link_libraries(cta_core PUBLIC "-framework Metal" "-framework Foundation" "-framework AppKit" "-framework UniformTypeIdentifiers")
+elseif(WIN32)
+    target_link_libraries(cta_core PUBLIC comdlg32)
+elseif(UNIX)
+    target_link_libraries(cta_core PUBLIC ${CMAKE_DL_LIBS})
+endif()
+
+if(MSVC)
+    target_compile_definitions(cta_core PUBLIC NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(cta_core PRIVATE /O2 /W3)
+else()
+    target_compile_options(cta_core PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
+endif()
+
 # ---------------------------------------------------------------------------
 # OpenFX Bundle Target (OS-Universal Standard Layout)
 #   Newb Editor Tools.ofx.bundle/Contents/
@@ -243,12 +305,13 @@ add_library(NewbEditorTools MODULE
     src/ofx_plugin.cpp
     src/outline_ofx.cpp
     src/showcase_ofx.cpp
+    src/cta_ofx.cpp
 )
 target_include_directories(NewbEditorTools PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/openfx/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
-target_link_libraries(NewbEditorTools PRIVATE deflicker_core outline_core showcase_core)
+target_link_libraries(NewbEditorTools PRIVATE deflicker_core outline_core showcase_core cta_core preset_store)
 
 set_target_properties(NewbEditorTools PROPERTIES
     PREFIX ""
@@ -292,6 +355,7 @@ endif()
 set(OFX_DEFLICKER_ICON_SRC "${CMAKE_CURRENT_SOURCE_DIR}/installers/assets/icon_128.png")
 set(OFX_OUTLINE_ICON_SRC "${CMAKE_CURRENT_SOURCE_DIR}/installers/assets/icon_outline_128.png")
 set(OFX_SHOWCASE_ICON_SRC "${CMAKE_CURRENT_SOURCE_DIR}/installers/assets/icon_showcase_128.png")
+set(OFX_CTA_ICON_SRC "${CMAKE_CURRENT_SOURCE_DIR}/installers/assets/icon_cta_128.png")
 add_custom_command(TARGET NewbEditorTools POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${OFX_BUNDLE_ROOT}/Contents/Resources"
     COMMENT "Preparing OpenFX plugin Resources directory"
@@ -320,6 +384,14 @@ if(EXISTS "${OFX_SHOWCASE_ICON_SRC}")
         COMMENT "Copying Simple Showcase OpenFX icon into bundle Resources"
     )
 endif()
+if(EXISTS "${OFX_CTA_ICON_SRC}")
+    add_custom_command(TARGET NewbEditorTools POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${OFX_CTA_ICON_SRC}"
+            "${OFX_BUNDLE_ROOT}/Contents/Resources/org.newbeditortools.ofx.SimpleCallToAction.png"
+        COMMENT "Copying Simple CTA OpenFX icon into bundle Resources"
+    )
+endif()
 
 # ---------------------------------------------------------------------------
 # Standalone tests (math verification + dynamic OFX binary load check)
@@ -343,7 +415,7 @@ if(BUILD_OFX_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_BINARY_DIR}"
     )
-    target_link_libraries(test_ofx PRIVATE deflicker_core outline_core showcase_core)
+    target_link_libraries(test_ofx PRIVATE deflicker_core outline_core showcase_core cta_core preset_store)
     if(UNIX AND NOT APPLE)
         target_link_libraries(test_ofx PRIVATE dl)
     endif()

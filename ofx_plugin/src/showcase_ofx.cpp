@@ -1,4 +1,5 @@
 #include "showcase_core.hpp"
+#include "preset_store.hpp"
 #ifdef __APPLE__
   #include "showcase_metal.hpp"
 #else
@@ -25,14 +26,17 @@ constexpr int kPluginVersionMajor = 1;
 constexpr int kPluginVersionMinor = 0;
 
 constexpr const char* kParamTemplate = "scPreset";
+constexpr const char* kParamSavePreset = "scSavePreset";
 constexpr const char* kParamAnimType = "scAnimType";
 constexpr const char* kParamAnimMode = "scAnimMode";
 constexpr const char* kParamDurationSec = "scDurationSec";
 constexpr const char* kParamMotionBlur = "scMotionBlur";
+constexpr const char* kParamPosition = "scPosition";
 constexpr const char* kParamCardSize = "scCardSize";
 constexpr const char* kParamRoundedCorners = "scRoundedCorners";
 constexpr const char* kParamBorderWidth = "scBorderWidth";
 constexpr const char* kParamBorderColor = "scBorderColor";
+constexpr const char* kParamDropShadow = "scDropShadow";
 constexpr const char* kParamBgDimPct = "scBgDimPct";
 constexpr const char* kParamTiltDeg = "scTiltDeg";
 constexpr const char* kParamSlowZoomOn = "scSlowZoomOn";
@@ -53,14 +57,17 @@ struct InstanceData {
     OfxImageClipHandle srcClip = nullptr;
     OfxImageClipHandle dstClip = nullptr;
     OfxParamHandle templateParam = nullptr;
+    OfxParamHandle savePresetParam = nullptr;
     OfxParamHandle animTypeParam = nullptr;
     OfxParamHandle animModeParam = nullptr;
     OfxParamHandle durationSecParam = nullptr;
     OfxParamHandle motionBlurParam = nullptr;
+    OfxParamHandle positionParam = nullptr;
     OfxParamHandle cardSizeParam = nullptr;
     OfxParamHandle roundedCornersParam = nullptr;
     OfxParamHandle borderWidthParam = nullptr;
     OfxParamHandle borderColorParam = nullptr;
+    OfxParamHandle dropShadowParam = nullptr;
     OfxParamHandle bgDimPctParam = nullptr;
     OfxParamHandle tiltDegParam = nullptr;
     OfxParamHandle slowZoomOnParam = nullptr;
@@ -312,20 +319,35 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
         if (parent) gPropSuite->propSetString(p, kOfxParamPropParent, 0, parent);
     };
 
-    // 1. Predefined Templates (applies tuned values to controls below, all still customizable)
+    // 1. Predefined Templates & Custom Slots (applies tuned or saved values to controls below)
     {
         OfxPropertySetHandle p = nullptr;
         gParamSuite->paramDefine(paramSet, kOfxParamTypeChoice, kParamTemplate, &p);
         gPropSuite->propSetString(p, kOfxPropLabel, 0, "Template");
         gPropSuite->propSetString(
             p, kOfxParamPropHint, 0,
-            "Pick a starting style for Videos or Websites. "
+            "Pick a starting style for Videos, Websites, or Corner Video, or load your saved Custom #1, Custom #2, or Custom #3 preset. "
             "You can still adjust any control below afterwards."
         );
         gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 0, "Videos");
         gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 1, "Websites");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 2, "Corner Video");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 3, "Custom #1");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 4, "Custom #2");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 5, "Custom #3");
         gPropSuite->propSetString(p, kOfxParamPropCacheInvalidation, 0, kOfxParamInvalidateAll);
         gPropSuite->propSetInt(p, kOfxParamPropDefault, 0, 0);
+    }
+    {
+        OfxPropertySetHandle p = nullptr;
+        gParamSuite->paramDefine(paramSet, kOfxParamTypePushButton, kParamSavePreset, &p);
+        gPropSuite->propSetString(p, kOfxPropLabel, 0, "Save Custom Preset");
+        gPropSuite->propSetString(
+            p, kOfxParamPropHint, 0,
+            "Saves all current settings into the selected Custom #1, Custom #2, or Custom #3 slot. "
+            "Disabled while built-in Videos, Websites, or Corner Video templates are selected."
+        );
+        gPropSuite->propSetInt(p, kOfxParamPropEnabled, 0, 0);
     }
 
     // 2. Animation Type
@@ -364,10 +386,27 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
               "Smooth cinematic motion blur during slide and pop animations.",
               0.50, 0.0, 1.0, 0.0, 1.0);
 
-    // 5. Card Size, Rounded Corners, Border Width & Border Color (soft drop shadow is always on by default)
+    // 5. Card Position, Size, Rounded Corners, Border Width & Border Color
+    {
+        OfxPropertySetHandle p = nullptr;
+        gParamSuite->paramDefine(paramSet, kOfxParamTypeChoice, kParamPosition, &p);
+        gPropSuite->propSetString(p, kOfxPropLabel, 0, "Position");
+        gPropSuite->propSetString(
+            p, kOfxParamPropHint, 0,
+            "Where the showcase card appears on screen. Use Top Right (Below YT Card) to leave space above for YouTube info cards."
+        );
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 0, "Center");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 1, "Top Right");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 2, "Top Left");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 3, "Bottom Right");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 4, "Bottom Left");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 5, "Top Right (Below YT Card)");
+        gPropSuite->propSetString(p, kOfxParamPropCacheInvalidation, 0, kOfxParamInvalidateAll);
+        gPropSuite->propSetInt(p, kOfxParamPropDefault, 0, 0);
+    }
     addDouble(kParamCardSize, "Card Size (%)",
               "How large the floating showcase card appears on screen.",
-              86.0, 30.0, 100.0, 40.0, 98.0);
+              86.0, 15.0, 100.0, 15.0, 100.0);
     addDouble(kParamRoundedCorners, "Rounded Corners",
               "Corner roundness of the showcase card (0 is sharp square, higher is rounder).",
               26.0, 0.0, 100.0, 0.0, 100.0);
@@ -381,6 +420,13 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
         gPropSuite->propSetString(p, kOfxParamPropHint, 0, "Color of the border around the showcase card.");
         double col[3] = {0.95, 0.97, 1.0};
         gPropSuite->propSetDoubleN(p, kOfxParamPropDefault, 3, col);
+    }
+    {
+        OfxPropertySetHandle p = nullptr;
+        gParamSuite->paramDefine(paramSet, kOfxParamTypeBoolean, kParamDropShadow, &p);
+        gPropSuite->propSetString(p, kOfxPropLabel, 0, "Drop Shadow");
+        gPropSuite->propSetString(p, kOfxParamPropHint, 0, "Adds a soft floating drop shadow behind the showcase card and outline.");
+        gPropSuite->propSetInt(p, kOfxParamPropDefault, 0, 1);
     }
 
     // 6. Background Dim (%) (always Transparent so video underneath shows through cleanly)
@@ -426,6 +472,16 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
     return kOfxStatOK;
 }
 
+void updateSaveButtonEnabled(InstanceData* data) {
+    if (!data || !data->templateParam || !data->savePresetParam) return;
+    int tpl = 0;
+    gParamSuite->paramGetValue(data->templateParam, &tpl);
+    OfxPropertySetHandle saveProps = nullptr;
+    if (gParamSuite->paramGetPropertySet(data->savePresetParam, &saveProps) == kOfxStatOK && saveProps) {
+        gPropSuite->propSetInt(saveProps, kOfxParamPropEnabled, 0, (tpl >= 3 && tpl <= 5) ? 1 : 0);
+    }
+}
+
 OfxStatus actionCreateInstance(OfxImageEffectHandle effect) {
     auto* data = new InstanceData();
     gEffectSuite->clipGetHandle(effect, kOfxImageEffectSimpleSourceClipName, &data->srcClip, nullptr);
@@ -434,14 +490,17 @@ OfxStatus actionCreateInstance(OfxImageEffectHandle effect) {
     OfxParamSetHandle paramSet = nullptr;
     gEffectSuite->getParamSet(effect, &paramSet);
     gParamSuite->paramGetHandle(paramSet, kParamTemplate, &data->templateParam, nullptr);
+    gParamSuite->paramGetHandle(paramSet, kParamSavePreset, &data->savePresetParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamAnimType, &data->animTypeParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamAnimMode, &data->animModeParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamDurationSec, &data->durationSecParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamMotionBlur, &data->motionBlurParam, nullptr);
+    gParamSuite->paramGetHandle(paramSet, kParamPosition, &data->positionParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamCardSize, &data->cardSizeParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamRoundedCorners, &data->roundedCornersParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamBorderWidth, &data->borderWidthParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamBorderColor, &data->borderColorParam, nullptr);
+    gParamSuite->paramGetHandle(paramSet, kParamDropShadow, &data->dropShadowParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamBgDimPct, &data->bgDimPctParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamTiltDeg, &data->tiltDegParam, nullptr);
     gParamSuite->paramGetHandle(paramSet, kParamSlowZoomOn, &data->slowZoomOnParam, nullptr);
@@ -454,6 +513,7 @@ OfxStatus actionCreateInstance(OfxImageEffectHandle effect) {
     OfxPropertySetHandle effectProps = nullptr;
     gEffectSuite->getPropertySet(effect, &effectProps);
     gPropSuite->propSetPointer(effectProps, kOfxPropInstanceData, 0, data);
+    updateSaveButtonEnabled(data);
     return kOfxStatOK;
 }
 
@@ -575,8 +635,68 @@ OfxStatus actionInstanceChanged(OfxImageEffectHandle effect, OfxPropertySetHandl
         return kOfxStatOK;
     }
 
-    if (std::strcmp(propName, kParamTemplate) != 0 ||
-        std::strcmp(changeReason, kOfxChangeUserEdited) != 0) {
+    if (std::strcmp(propName, kParamTemplate) == 0) {
+        updateSaveButtonEnabled(data);
+    }
+
+    if (std::strcmp(changeReason, kOfxChangeUserEdited) != 0) {
+        return kOfxStatOK;
+    }
+
+    if (std::strcmp(propName, kParamSavePreset) == 0) {
+        int tpl = 0;
+        gParamSuite->paramGetValue(data->templateParam, &tpl);
+        if (tpl < 3 || tpl > 5) return kOfxStatOK;
+        const int targetSlot = tpl - 2;
+
+        int animType = 0, animMode = 0, position = 0, dropShadow = 1, slowZoom = 1;
+        double durationSec = 0.50, motionBlur = 0.50, cardSize = 86.0, roundedCorners = 26.0, borderWidth = 5.0;
+        double borderR = 0.95, borderG = 0.97, borderB = 1.0;
+        double bgDimPct = 75.0, tiltDeg = 0.0;
+        double cropT = 13.0, cropB = 7.75, cropL = 0.0, cropR = 0.55;
+
+        gParamSuite->paramGetValue(data->animTypeParam, &animType);
+        gParamSuite->paramGetValue(data->animModeParam, &animMode);
+        gParamSuite->paramGetValue(data->durationSecParam, &durationSec);
+        gParamSuite->paramGetValue(data->motionBlurParam, &motionBlur);
+        gParamSuite->paramGetValue(data->positionParam, &position);
+        gParamSuite->paramGetValue(data->cardSizeParam, &cardSize);
+        gParamSuite->paramGetValue(data->roundedCornersParam, &roundedCorners);
+        gParamSuite->paramGetValue(data->borderWidthParam, &borderWidth);
+        gParamSuite->paramGetValue(data->borderColorParam, &borderR, &borderG, &borderB);
+        gParamSuite->paramGetValue(data->dropShadowParam, &dropShadow);
+        gParamSuite->paramGetValue(data->bgDimPctParam, &bgDimPct);
+        gParamSuite->paramGetValue(data->tiltDegParam, &tiltDeg);
+        gParamSuite->paramGetValue(data->slowZoomOnParam, &slowZoom);
+        gParamSuite->paramGetValue(data->cropTopParam, &cropT);
+        gParamSuite->paramGetValue(data->cropBottomParam, &cropB);
+        gParamSuite->paramGetValue(data->cropLeftParam, &cropL);
+        gParamSuite->paramGetValue(data->cropRightParam, &cropR);
+
+        newb_presets::PresetMap vals;
+        vals["animType"] = newb_presets::formatInt(animType);
+        vals["animMode"] = newb_presets::formatInt(animMode);
+        vals["durationSec"] = newb_presets::formatDouble(durationSec);
+        vals["motionBlur"] = newb_presets::formatDouble(motionBlur);
+        vals["position"] = newb_presets::formatInt(position);
+        vals["cardSize"] = newb_presets::formatDouble(cardSize);
+        vals["roundedCorners"] = newb_presets::formatDouble(roundedCorners);
+        vals["borderWidth"] = newb_presets::formatDouble(borderWidth);
+        vals["borderColor"] = newb_presets::formatRGB(borderR, borderG, borderB);
+        vals["dropShadow"] = newb_presets::formatInt(dropShadow);
+        vals["bgDimPct"] = newb_presets::formatDouble(bgDimPct);
+        vals["tiltDeg"] = newb_presets::formatDouble(tiltDeg);
+        vals["slowZoomOn"] = newb_presets::formatInt(slowZoom);
+        vals["cropTop"] = newb_presets::formatDouble(cropT);
+        vals["cropBottom"] = newb_presets::formatDouble(cropB);
+        vals["cropLeft"] = newb_presets::formatDouble(cropL);
+        vals["cropRight"] = newb_presets::formatDouble(cropR);
+
+        newb_presets::saveCustomPreset("SimpleShowcase", targetSlot, vals);
+        return kOfxStatOK;
+    }
+
+    if (std::strcmp(propName, kParamTemplate) != 0) {
         return kOfxStatOK;
     }
 
@@ -586,12 +706,15 @@ OfxStatus actionInstanceChanged(OfxImageEffectHandle effect, OfxPropertySetHandl
     if (tpl == 0) {
         // Videos: clean flat floating card over dimmed transparent background + YouTube screen crop
         gParamSuite->paramSetValue(data->animTypeParam, 0);        // Slide Up
+        gParamSuite->paramSetValue(data->animModeParam, 0);        // In + Out
         gParamSuite->paramSetValue(data->durationSecParam, 0.50);
         gParamSuite->paramSetValue(data->motionBlurParam, 0.50);
+        gParamSuite->paramSetValue(data->positionParam, 0);        // Center
         gParamSuite->paramSetValue(data->cardSizeParam, 86.0);
         gParamSuite->paramSetValue(data->roundedCornersParam, 26.0);
         gParamSuite->paramSetValue(data->borderWidthParam, 5.0);
         gParamSuite->paramSetValue(data->borderColorParam, 0.95, 0.97, 1.0);
+        gParamSuite->paramSetValue(data->dropShadowParam, 1);
         gParamSuite->paramSetValue(data->bgDimPctParam, 75.0);
         gParamSuite->paramSetValue(data->tiltDegParam, 0.0);
         gParamSuite->paramSetValue(data->slowZoomOnParam, 1);
@@ -602,12 +725,15 @@ OfxStatus actionInstanceChanged(OfxImageEffectHandle effect, OfxPropertySetHandl
     } else if (tpl == 1) {
         // Websites: sleek angled card with -8 degree 3D tilt + browser edge crop
         gParamSuite->paramSetValue(data->animTypeParam, 0);        // Slide Up
+        gParamSuite->paramSetValue(data->animModeParam, 0);        // In + Out
         gParamSuite->paramSetValue(data->durationSecParam, 0.50);
         gParamSuite->paramSetValue(data->motionBlurParam, 0.50);
+        gParamSuite->paramSetValue(data->positionParam, 0);        // Center
         gParamSuite->paramSetValue(data->cardSizeParam, 84.0);
         gParamSuite->paramSetValue(data->roundedCornersParam, 30.0);
         gParamSuite->paramSetValue(data->borderWidthParam, 5.0);
         gParamSuite->paramSetValue(data->borderColorParam, 0.96, 0.97, 1.0);
+        gParamSuite->paramSetValue(data->dropShadowParam, 1);
         gParamSuite->paramSetValue(data->bgDimPctParam, 75.0);
         gParamSuite->paramSetValue(data->tiltDegParam, -8.0);
         gParamSuite->paramSetValue(data->slowZoomOnParam, 1);
@@ -615,6 +741,50 @@ OfxStatus actionInstanceChanged(OfxImageEffectHandle effect, OfxPropertySetHandl
         gParamSuite->paramSetValue(data->cropBottomParam, 7.3);
         gParamSuite->paramSetValue(data->cropLeftParam, 0.25);
         gParamSuite->paramSetValue(data->cropRightParam, 0.8);
+    } else if (tpl == 2) {
+        // Corner Video: compact PiP preview sitting cleanly below YouTube's top-right info card
+        gParamSuite->paramSetValue(data->animTypeParam, 1);        // Slide Left (enters from right edge)
+        gParamSuite->paramSetValue(data->animModeParam, 0);        // In + Out
+        gParamSuite->paramSetValue(data->durationSecParam, 0.45);
+        gParamSuite->paramSetValue(data->motionBlurParam, 0.50);
+        gParamSuite->paramSetValue(data->positionParam, 5);        // Top Right (Below YT Card)
+        gParamSuite->paramSetValue(data->cardSizeParam, 30.0);
+        gParamSuite->paramSetValue(data->roundedCornersParam, 36.0);
+        gParamSuite->paramSetValue(data->borderWidthParam, 3.5);
+        gParamSuite->paramSetValue(data->borderColorParam, 0.95, 0.97, 1.0);
+        gParamSuite->paramSetValue(data->dropShadowParam, 1);
+        gParamSuite->paramSetValue(data->bgDimPctParam, 0.0);      // Keep main video 100% bright
+        gParamSuite->paramSetValue(data->tiltDegParam, 0.0);
+        gParamSuite->paramSetValue(data->slowZoomOnParam, 0);
+        gParamSuite->paramSetValue(data->cropTopParam, 0.0);
+        gParamSuite->paramSetValue(data->cropBottomParam, 0.0);
+        gParamSuite->paramSetValue(data->cropLeftParam, 0.0);
+        gParamSuite->paramSetValue(data->cropRightParam, 0.0);
+    } else if (tpl >= 3 && tpl <= 5) {
+        newb_presets::PresetMap vals;
+        if (newb_presets::loadCustomPreset("SimpleShowcase", tpl - 2, vals)) {
+            int iv = 0;
+            double dv = 0.0, r = 0.95, g = 0.97, b = 1.0;
+            if (newb_presets::getInt(vals, "animType", iv)) gParamSuite->paramSetValue(data->animTypeParam, std::clamp(iv, 0, 5));
+            if (newb_presets::getInt(vals, "animMode", iv)) gParamSuite->paramSetValue(data->animModeParam, std::clamp(iv, 0, 2));
+            if (newb_presets::getDouble(vals, "durationSec", dv)) gParamSuite->paramSetValue(data->durationSecParam, std::clamp(dv, 0.10, 10.0));
+            if (newb_presets::getDouble(vals, "motionBlur", dv)) gParamSuite->paramSetValue(data->motionBlurParam, std::clamp(dv, 0.0, 1.0));
+            if (newb_presets::getInt(vals, "position", iv)) gParamSuite->paramSetValue(data->positionParam, std::clamp(iv, 0, 5));
+            if (newb_presets::getDouble(vals, "cardSize", dv)) gParamSuite->paramSetValue(data->cardSizeParam, std::clamp(dv, 15.0, 100.0));
+            if (newb_presets::getDouble(vals, "roundedCorners", dv)) gParamSuite->paramSetValue(data->roundedCornersParam, std::clamp(dv, 0.0, 100.0));
+            if (newb_presets::getDouble(vals, "borderWidth", dv)) gParamSuite->paramSetValue(data->borderWidthParam, std::clamp(dv, 0.0, 20.0));
+            if (newb_presets::getRGB(vals, "borderColor", r, g, b)) {
+                gParamSuite->paramSetValue(data->borderColorParam, std::clamp(r, 0.0, 1.0), std::clamp(g, 0.0, 1.0), std::clamp(b, 0.0, 1.0));
+            }
+            if (newb_presets::getInt(vals, "dropShadow", iv)) gParamSuite->paramSetValue(data->dropShadowParam, iv != 0 ? 1 : 0);
+            if (newb_presets::getDouble(vals, "bgDimPct", dv)) gParamSuite->paramSetValue(data->bgDimPctParam, std::clamp(dv, 0.0, 100.0));
+            if (newb_presets::getDouble(vals, "tiltDeg", dv)) gParamSuite->paramSetValue(data->tiltDegParam, std::clamp(dv, -20.0, 20.0));
+            if (newb_presets::getInt(vals, "slowZoomOn", iv)) gParamSuite->paramSetValue(data->slowZoomOnParam, iv != 0 ? 1 : 0);
+            if (newb_presets::getDouble(vals, "cropTop", dv)) gParamSuite->paramSetValue(data->cropTopParam, std::clamp(dv, 0.0, 45.0));
+            if (newb_presets::getDouble(vals, "cropBottom", dv)) gParamSuite->paramSetValue(data->cropBottomParam, std::clamp(dv, 0.0, 45.0));
+            if (newb_presets::getDouble(vals, "cropLeft", dv)) gParamSuite->paramSetValue(data->cropLeftParam, std::clamp(dv, 0.0, 45.0));
+            if (newb_presets::getDouble(vals, "cropRight", dv)) gParamSuite->paramSetValue(data->cropRightParam, std::clamp(dv, 0.0, 45.0));
+        }
     }
 
     return kOfxStatOK;
@@ -643,7 +813,7 @@ OfxStatus actionRender(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs)
     gPropSuite->propGetDouble(inArgs, kOfxPropTime, 0, &time);
     gPropSuite->propGetIntN(inArgs, kOfxImageEffectPropRenderWindow, 4, &renderWindow.x1);
 
-    int animTypeIdx = 0, animModeIdx = 0, slowZoomOn = 1;
+    int animTypeIdx = 0, animModeIdx = 0, positionIdx = 0, slowZoomOn = 1, dropShadowOn = 1;
     double durationSec = 0.50, motionBlur = 0.50, cardSizePct = 86.0, roundedCorners = 26.0, borderWidth = 5.0;
     double borderR = 0.95, borderG = 0.97, borderB = 1.0;
     double bgDimPct = 75.0, tiltDeg = 0.0;
@@ -653,10 +823,12 @@ OfxStatus actionRender(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs)
     gParamSuite->paramGetValueAtTime(data->animModeParam, time, &animModeIdx);
     gParamSuite->paramGetValueAtTime(data->durationSecParam, time, &durationSec);
     gParamSuite->paramGetValueAtTime(data->motionBlurParam, time, &motionBlur);
+    gParamSuite->paramGetValueAtTime(data->positionParam, time, &positionIdx);
     gParamSuite->paramGetValueAtTime(data->cardSizeParam, time, &cardSizePct);
     gParamSuite->paramGetValueAtTime(data->roundedCornersParam, time, &roundedCorners);
     gParamSuite->paramGetValueAtTime(data->borderWidthParam, time, &borderWidth);
     gParamSuite->paramGetValueAtTime(data->borderColorParam, time, &borderR, &borderG, &borderB);
+    gParamSuite->paramGetValueAtTime(data->dropShadowParam, time, &dropShadowOn);
     gParamSuite->paramGetValueAtTime(data->bgDimPctParam, time, &bgDimPct);
     gParamSuite->paramGetValueAtTime(data->tiltDegParam, time, &tiltDeg);
     gParamSuite->paramGetValueAtTime(data->slowZoomOnParam, time, &slowZoomOn);
@@ -702,7 +874,8 @@ OfxStatus actionRender(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs)
     simple_showcase::ShowcaseParams params;
     params.entrance = static_cast<simple_showcase::EntranceStyle>(std::clamp(animTypeIdx, 0, 5));
     params.motion_blur = static_cast<float>(std::clamp(motionBlur, 0.0, 1.0));
-    params.card_size = static_cast<float>(std::clamp(cardSizePct / 100.0, 0.30, 1.0));
+    params.position = static_cast<simple_showcase::CardPosition>(std::clamp(positionIdx, 0, 5));
+    params.card_size = static_cast<float>(std::clamp(cardSizePct / 100.0, 0.15, 1.0));
     params.rounded_corners = static_cast<float>(std::clamp(roundedCorners, 0.0, 100.0));
     params.border_width = static_cast<float>(std::clamp(borderWidth, 0.0, 20.0));
     params.border_color = cv::Vec3f(
@@ -710,7 +883,7 @@ OfxStatus actionRender(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs)
         static_cast<float>(std::clamp(borderG, 0.0, 1.0)),
         static_cast<float>(std::clamp(borderB, 0.0, 1.0))
     );
-    params.shadow_strength = 0.80f; // Always on cleanly by default
+    params.shadow_strength = (dropShadowOn != 0) ? 0.80f : 0.0f;
     params.background = simple_showcase::BackgroundStyle::Transparent;
     params.bg_dim = static_cast<float>(std::clamp(bgDimPct / 100.0, 0.0, 1.0));
     params.tilt_deg = static_cast<float>(std::clamp(tiltDeg, -20.0, 20.0));

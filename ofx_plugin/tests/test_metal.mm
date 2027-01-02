@@ -3,6 +3,7 @@
 
 #include "metal_backend.hpp"
 #include "showcase_metal.hpp"
+#include "cta_metal.hpp"
 #include <opencv2/imgproc.hpp>
 
 #include <chrono>
@@ -291,9 +292,48 @@ bool runMetalEndToEndTest() {
             benchShowcase(3840, 2160, "4K 7x motion-blur", 0.45f);
         }
 
+        // 5. Simple CTA Generator Metal GPU parity check
+        {
+            const int CW = 640, CH = 360;
+            const size_t cBytes = static_cast<size_t>(CW) * CH * 4 * sizeof(float);
+            id<MTLBuffer> cDst = [device newBufferWithLength:cBytes options:MTLResourceStorageModeShared];
+            simple_cta::CtaParams cp;
+            cp.social_template = simple_cta::CtaTemplate::YouTube;
+            cp.theme = simple_cta::CtaTheme::Dark;
+            cp.entrance = simple_cta::CtaEntrance::OutlineFill;
+            cp.anim_progress = 1.0f;
+            cp.like_anim_t = 0.14f;
+            cp.action_anim_t = 0.18f;
+            simple_cta::CtaCache cache;
+            cv::Mat cpuRef = simple_cta::renderCtaCPU(CW, CH, cp, &cache);
+
+            simple_cta::MetalBufferDesc dD{cDst, CW, CH, CW * 4};
+            bool ctaOk = simple_cta::runMetalCta(queue, dD, cp, &cache);
+            double maxDiff = 0.0;
+            if (ctaOk) {
+                const float* gpuOut = static_cast<const float*>(cDst.contents);
+                for (int y = 0; y < CH; ++y) {
+                    const cv::Vec4f* cRow = cpuRef.ptr<cv::Vec4f>(y);
+                    const float* gRow = gpuOut + (CH - 1 - y) * CW * 4;
+                    for (int x = 0; x < CW; ++x) {
+                        for (int c = 0; c < 4; ++c) {
+                            double d = std::abs(gRow[x * 4 + c] - cRow[x][c]);
+                            if (d > maxDiff) maxDiff = d;
+                        }
+                    }
+                }
+            }
+            std::cout << "METAL CALLTOACTION GENERATOR (YouTube Like+Sub Bursts): maxDiffVsCPU=" << maxDiff << "\n";
+            [cDst release];
+            if (!ctaOk || maxDiff > 0.015) {
+                std::cerr << "FAIL: Metal Simple CTA accuracy mismatch!\n";
+                return false;
+            }
+        }
+
         [queue release];
         [device release];
-        std::cout << "PASS: Metal GPU shaders (Deflicker + Showcase) compiled & verified!\n";
+        std::cout << "PASS: Metal GPU shaders (Deflicker + Showcase + CTA) compiled & verified!\n";
         return true;
     }
 }

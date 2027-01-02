@@ -60,6 +60,7 @@ struct CompositeUniforms {
     int roiH;
     int numGroups;
     int hasStrokes;
+    int hasShadow;
     float globalFill; // >= 0 when AllTogether/finished fast path, else -1
 };
 
@@ -71,6 +72,7 @@ kernel void CompositeOutlineKernel(
     const device uchar4* strokeRgba8  [[buffer(3)]],
     const device float* groupFill     [[buffer(4)]],
     constant CompositeUniforms& u     [[buffer(5)]],
+    const device uchar* shadowU8      [[buffer(6)]],
     uint2 gid                         [[thread_position_in_grid]])
 {
     int x = (int)gid.x;
@@ -106,9 +108,11 @@ kernel void CompositeOutlineKernel(
     }
 
     float effA = fa * fillFactor;
+    float shA = (u.hasShadow != 0) ? ((float)shadowU8[rIdx] * (1.0f / 255.0f)) : 0.0f;
     float fr = ((float)fg.x * (1.0f / 255.0f)) * effA;
     float fg_c = ((float)fg.y * (1.0f / 255.0f)) * effA;
     float fb = ((float)fg.z * (1.0f / 255.0f)) * effA;
+    float baseA = clamp(effA + shA * (1.0f - effA), 0.0f, 1.0f);
 
     if (u.hasStrokes != 0) {
         uchar4 st = strokeRgba8[rIdx];
@@ -121,7 +125,7 @@ kernel void CompositeOutlineKernel(
             dst[dstIdx + 0] = sr + fr * invSa;
             dst[dstIdx + 1] = sg + fg_c * invSa;
             dst[dstIdx + 2] = sb + fb * invSa;
-            dst[dstIdx + 3] = clamp(sa + effA * invSa, 0.0f, 1.0f);
+            dst[dstIdx + 3] = clamp(sa + baseA * invSa, 0.0f, 1.0f);
             return;
         }
     }
@@ -129,7 +133,7 @@ kernel void CompositeOutlineKernel(
     dst[dstIdx + 0] = fr;
     dst[dstIdx + 1] = fg_c;
     dst[dstIdx + 2] = fb;
-    dst[dstIdx + 3] = effA;
+    dst[dstIdx + 3] = baseA;
 }
 
 kernel void ClearOutputKernel(
@@ -166,6 +170,7 @@ struct CompositeUniforms {
     int roiH;
     int numGroups;
     int hasStrokes;
+    int hasShadow;
     float globalFill;
 };
 
@@ -193,6 +198,9 @@ struct MetalState {
 
     id<MTLBuffer> strokeRgba8Buf = nil;
     size_t strokeCap = 0;
+
+    id<MTLBuffer> shadowU8Buf = nil;
+    size_t shadowCap = 0;
 
     id<MTLBuffer> groupFillBuf = nil;
     size_t groupFillCap = 0;
@@ -389,13 +397,19 @@ bool runMetalOutlineAndFill(
             st.cachedRemoveBg = params.remove_bg;
         }
 
-        // 3) Render strokes directly into zero-copy shared Metal buffer!
+        // 3) Render strokes + unified drop shadow directly into zero-copy shared Metal buffers!
         id<MTLBuffer> strokeBuf = st.ensureShared(st.strokeRgba8Buf, st.strokeCap, roiPx * 4);
+        id<MTLBuffer> shadowBuf = st.ensureShared(st.shadowU8Buf, st.shadowCap, roiPx);
         cv::Mat strokeMat(rH, rW, CV_8UC4, strokeBuf.contents, static_cast<size_t>(rW) * 4);
+        cv::Mat shadowMat(rH, rW, CV_8UC1, shadowBuf.contents, static_cast<size_t>(rW));
 
         std::vector<float> groupFill;
         cv::Rect dirtyBox;
-        bool hasStrokes = renderStrokesRGBA8(analysis, params, groupFill, strokeMat, dirtyBox);
+        bool hasShadow = false;
+        bool hasStrokes = renderStrokesRGBA8(
+            analysis, params, groupFill, strokeMat, dirtyBox,
+            params.drop_shadow ? &shadowMat : nullptr, &hasShadow
+        );
 
         const int numGroups = static_cast<int>(groupFill.size());
         id<MTLBuffer> gfBuf = st.ensureShared(st.groupFillBuf, st.groupFillCap, std::max(1, numGroups) * sizeof(float));
@@ -406,7 +420,7 @@ bool runMetalOutlineAndFill(
         const bool useGlobalFill = (p >= 0.9995f) || (params.draw_order == DrawOrder::AllTogether) || (numGroups <= 1);
         float globalFill = useGlobalFill ? (p >= 0.9995f ? 1.0f : (numGroups > 0 ? groupFill[0] : 0.0f)) : -1.0f;
 
-        // 4) Single GPU compute dispatch composites foreground + strokes directly into Resolve's dst Metal buffer!
+        // 4) Single GPU compute dispatch composites shadow + foreground + strokes directly into Resolve's dst Metal buffer!
         {
             id<MTLCommandBuffer> cb = [queue commandBuffer];
             id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
@@ -419,9 +433,10 @@ bool runMetalOutlineAndFill(
             CompositeUniforms cu{
                 dst.width, dst.height, dst.rowFloats,
                 analysis.roi.x, analysis.roi.y, rW, rH,
-                numGroups, hasStrokes ? 1 : 0, globalFill
+                numGroups, hasStrokes ? 1 : 0, hasShadow ? 1 : 0, globalFill
             };
             [enc setBytes:&cu length:sizeof(cu) atIndex:5];
+            [enc setBuffer:shadowBuf offset:0 atIndex:6];
             MTLSize tg = MTLSizeMake(16, 16, 1);
             MTLSize grid = MTLSizeMake((dst.width + 15) / 16, (dst.height + 15) / 16, 1);
             [enc dispatchThreadgroups:grid threadsPerThreadgroup:tg];

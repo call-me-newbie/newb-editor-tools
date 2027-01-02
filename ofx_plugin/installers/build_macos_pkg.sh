@@ -15,7 +15,7 @@ if [ ! -d "$BUNDLE_SRC" ] && [ -d "$OFX_DIR/build/$BUNDLE_NAME" ]; then
 fi
 OUT_DIR="${2:-$OFX_DIR/dist}"
 OUT_PKG="$OUT_DIR/NewbEditorTools-macOS.pkg"
-PKG_VERSION="2.0.0"
+PKG_VERSION="2.1.0"
 
 if [ ! -d "$BUNDLE_SRC" ]; then
     echo "Error: Bundle not found at $BUNDLE_SRC"
@@ -136,6 +136,7 @@ cat > "$STAGE_RES/welcome.html" <<'EOF'
     <li><b>Simple Deflicker:</b> removes LED, fairy-light, and fluorescent flicker while keeping footage sharp</li>
     <li><b>Simple Outline + Fill:</b> animates any Text+, logo, or image by drawing its outlines first and then filling it with color</li>
     <li><b>Simple Showcase:</b> frames videos, articles, and websites in a floating rounded card over your video with templates, animations, motion blur, 3D tilt, and background dimming</li>
+    <li><b>Simple CTA:</b> standalone Call To Action timeline generator with real social logos, authentic YouTube Like and Subscribe animations, Dark and Light themes, and custom templates</li>
     <li>Works in <b>DaVinci Resolve Free</b> and <b>DaVinci Resolve Studio</b> with native <b>Apple Metal</b> GPU acceleration (Apple Silicon &amp; Intel, macOS 12+)</li>
   </ul>
   <div class="note">
@@ -190,8 +191,8 @@ cat > "$STAGE_RES/conclusion.html" <<'EOF'
   <h2>You're All Set</h2>
   <ol>
     <li><b>Restart DaVinci Resolve</b> if it is currently open.</li>
-    <li>Open <b>Effects &rarr; Open FX &rarr; Newb Editor Tools</b> (on the Edit, Color, or Fusion page).</li>
-    <li>Drag <b>Simple Deflicker</b>, <b>Simple Outline + Fill</b>, or <b>Simple Showcase</b> onto any clip, Text+, logo, screen recording, or image.</li>
+    <li>Open <b>Effects &rarr; Open FX &rarr; Newb Editor Tools</b> (for filters) or <b>Effects &rarr; Toolbox &rarr; Generators &rarr; Newb Editor Tools</b> (for Simple CTA).</li>
+    <li>Drag <b>Simple Deflicker</b>, <b>Simple Outline + Fill</b>, or <b>Simple Showcase</b> onto any clip, or drag <b>Simple CTA</b> straight onto Track V2 above your video.</li>
   </ol>
   <div class="uninstall">
     <b>To uninstall later, delete:</b><br>

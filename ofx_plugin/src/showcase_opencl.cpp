@@ -210,6 +210,33 @@ inline float2 roundedBoxPerimPos(float lx, float ly, float halfW, float halfH, f
     return (float2)(pos, tot);
 }
 
+inline float2 pointOnRoundedBoxPerim(float sPx, float halfW, float halfH, float r) {
+    float kHalfPi = 1.57079633f;
+    float kPi = 3.14159265f;
+    float iw = fmax(0.0f, halfW - r);
+    float ih = fmax(0.0f, halfH - r);
+    float arc = kHalfPi * r;
+    float s1 = 2.0f * iw;
+    float s2 = s1 + arc;
+    float s3 = s2 + 2.0f * ih;
+    float s4 = s3 + arc;
+    float s5 = s4 + 2.0f * iw;
+    float s6 = s5 + arc;
+    float s7 = s6 + 2.0f * ih;
+    float tot = fmax(1.0f, s7 + arc);
+    float s = clamp(sPx, 0.0f, tot);
+
+    if (s <= s1) return (float2)(-iw + s, -halfH);
+    if (s <= s2 && r > 1e-4f) { float a = -kHalfPi + (s - s1) / r; return (float2)(iw + r * cos(a), -ih + r * sin(a)); }
+    if (s <= s3) return (float2)(halfW, -ih + (s - s2));
+    if (s <= s4 && r > 1e-4f) { float a = (s - s3) / r; return (float2)(iw + r * cos(a), ih + r * sin(a)); }
+    if (s <= s5) return (float2)(iw - (s - s4), halfH);
+    if (s <= s6 && r > 1e-4f) { float a = kHalfPi + (s - s5) / r; return (float2)(-iw + r * cos(a), ih + r * sin(a)); }
+    if (s <= s7) return (float2)(-halfW, ih - (s - s6));
+    if (r > 1e-4f) { float a = kPi + (s - s7) / r; return (float2)(-iw + r * cos(a), -ih + r * sin(a)); }
+    return (float2)(-iw, -halfH);
+}
+
 __kernel void DownsampleBlurSrcKernel(
     __global const float* src,
     __global float4* dstBlur,
@@ -363,19 +390,78 @@ __kernel void ShowcaseCompositeKernel(
             : cardMask;
         float borderMask = clamp(borderOuter - cardMask, 0.0f, 1.0f);
 
+        float drawnBorderMask = borderMask;
+        float tipBoost = 0.0f;
+        if (borderPx > 0.05f && bOp > 0.001f && bTrace < 0.999f) {
+            if (bTrace <= 0.001f) {
+                drawnBorderMask = 0.0f;
+            } else {
+                float halfB = borderPx * 0.5f;
+                float cHW = halfW + halfB;
+                float cHH = halfH + halfB;
+                float cR  = cornerR + halfB;
+                float dCenter = roundedBoxSDF((float2)(lx, ly), (float2)(cHW, cHH), cR);
+                float2 pp = roundedBoxPerimPos(lx, ly, cHW, cHH, cR);
+                float headPx = bTrace * pp.y;
+                float dStroke = fabs(dCenter);
+                if (pp.x > headPx) {
+                    float2 startPt = (float2)(-fmax(0.0f, cHW - cR), -cHH);
+                    float2 headPt = pointOnRoundedBoxPerim(headPx, cHW, cHH, cR);
+                    float2 p2 = (float2)(lx, ly);
+                    dStroke = fmin(length(p2 - startPt), length(p2 - headPt));
+                }
+                drawnBorderMask = 1.0f - smoothstep(halfB - aaW, halfB + aaW, dStroke);
+                float dTip = pp.x - headPx;
+                tipBoost = 0.28f * exp(-(dTip * dTip) / (2.0f * 20.0f * 20.0f));
+            }
+        } else if (borderPx <= 0.05f) {
+            drawnBorderMask = 0.0f;
+        }
+
         float shA = 0.0f;
-        if (shadowStr > 0.001f && cardOp > 0.001f && borderOuter < 0.999f) {
-            float dSh = roundedBoxSDF((float2)(lx, ly - shadowOffY), halfExt, cornerR);
-            float posD = fmax(0.0f, dSh);
-            float sTight = exp(-(posD * posD) / (2.0f * tiltShadow.z * tiltShadow.z));
-            float sWide  = exp(-(posD * posD) / (2.0f * tiltShadow.w * tiltShadow.w));
-            shA = shadowStr * cardOp * (0.42f * sTight + 0.40f * sWide) * (1.0f - borderOuter);
+        if (shadowStr > 0.001f && (cardOp > 0.001f || (borderPx > 0.05f && bOp > 0.001f && bTrace > 0.001f))) {
+            float cardShA = 0.0f;
+            if (cardOp > 0.001f && borderOuter < 0.999f) {
+                float dSh = roundedBoxSDF((float2)(lx, ly - shadowOffY), halfExt, cornerR);
+                float posD = fmax(0.0f, dSh - borderPx);
+                float sTight = exp(-(posD * posD) / (2.0f * tiltShadow.z * tiltShadow.z));
+                float sWide  = exp(-(posD * posD) / (2.0f * tiltShadow.w * tiltShadow.w));
+                cardShA = shadowStr * (0.42f * sTight + 0.18f * sWide) * (1.0f - borderOuter);
+            }
+            float stShA = 0.0f;
+            if (cardOp < 0.999f && borderPx > 0.05f && bOp > 0.001f && bTrace > 0.001f) {
+                float halfB = borderPx * 0.5f;
+                float cHW = halfW + halfB;
+                float cHH = halfH + halfB;
+                float cR  = cornerR + halfB;
+                float qy = ly - shadowOffY;
+                float dSt = roundedBoxSDF((float2)(lx, qy), (float2)(cHW, cHH), cR);
+                float ringDist = fmax(0.0f, fabs(dSt) - halfB);
+                if (ringDist < tiltShadow.w * 4.0f) {
+                    float dCurve = ringDist;
+                    if (bTrace < 0.999f) {
+                        float2 ppSh = roundedBoxPerimPos(lx, qy, cHW, cHH, cR);
+                        float headPx = bTrace * ppSh.y;
+                        if (ppSh.x > headPx) {
+                            float2 startPt = (float2)(-fmax(0.0f, cHW - cR), -cHH);
+                            float2 headPt = pointOnRoundedBoxPerim(headPx, cHW, cHH, cR);
+                            float2 q = (float2)(lx, qy);
+                            float endDist = fmin(length(q - startPt), length(q - headPt));
+                            dCurve = fmax(0.0f, endDist - halfB);
+                        }
+                    }
+                    float sTight = exp(-(dCurve * dCurve) / (2.0f * tiltShadow.z * tiltShadow.z));
+                    float sWide  = exp(-(dCurve * dCurve) / (2.0f * tiltShadow.w * tiltShadow.w));
+                    stShA = shadowStr * bOp * (0.42f * sTight + 0.18f * sWide);
+                }
+            }
+            shA = stShA * (1.0f - cardOp) + cardShA * cardOp;
         }
 
         float invSh = 1.0f - shA;
         float4 cur = (float4)(bg.xyz * invSh, clamp(shA + bg.w * invSh, 0.0f, 1.0f));
 
-        if (borderOuter > 0.001f) {
+        if (cardMask > 0.001f || drawnBorderMask > 0.001f) {
             float4 fg = (float4)(0.0f);
             if (cardMask > 0.001f && cardOp > 0.001f) {
                 float uCoord = clamp((lx + halfW) / (2.0f * halfW), 0.0f, 1.0f);
@@ -389,26 +475,12 @@ __kernel void ShowcaseCompositeKernel(
                 float ca = pa * cardMask * cardOp;
                 fg += (float4)(straight * ca, ca);
             }
-            if (borderMask > 0.001f && bOp > 0.001f) {
-                float traceVis = 1.0f;
-                float tipBoost = 0.0f;
-                if (bTrace < 0.999f) {
-                    if (bTrace <= 0.001f) {
-                        traceVis = 0.0f;
-                    } else {
-                        float2 pp = roundedBoxPerimPos(lx, ly, halfW, halfH, cornerR);
-                        float headPx = bTrace * pp.y;
-                        traceVis = 1.0f - smoothstep(headPx - 4.0f, headPx + 4.0f, pp.x);
-                        float dTip = pp.x - headPx;
-                        tipBoost = 0.28f * exp(-(dTip * dTip) / (2.0f * 20.0f * 20.0f));
-                    }
-                }
-                if (traceVis > 0.001f) {
-                    float topSheen = 0.86f + 0.14f * clamp(0.5f - ly / (2.0f * halfH), 0.0f, 1.0f);
-                    float ba = borderMask * bOp * traceVis * 0.94f;
-                    fg.xyz += clamp(borderCol.xyz * topSheen + (float3)(tipBoost), 0.0f, 1.0f) * ba;
-                    fg.w = clamp(fg.w + ba, 0.0f, 1.0f);
-                }
+            if (drawnBorderMask > 0.001f && bOp > 0.001f) {
+                float topSheen = 0.86f + 0.14f * clamp(0.5f - ly / (2.0f * halfH), 0.0f, 1.0f);
+                float ba = drawnBorderMask * bOp * 0.94f;
+                float invBa = 1.0f - ba;
+                fg.xyz = clamp(borderCol.xyz * topSheen + (float3)(tipBoost), 0.0f, 1.0f) * ba + fg.xyz * invBa;
+                fg.w = clamp(ba + fg.w * invBa, 0.0f, 1.0f);
             }
             float invFg = 1.0f - fg.w;
             cur = (float4)(fg.xyz + cur.xyz * invFg, clamp(fg.w + cur.w * invFg, 0.0f, 1.0f));

@@ -7,6 +7,16 @@ namespace simple_showcase {
 enum class ShowcaseTemplate : int {
     Videos = 0,
     Websites = 1,
+    CornerVideo = 2,
+};
+
+enum class CardPosition : int {
+    Center = 0,
+    TopRight = 1,
+    TopLeft = 2,
+    BottomRight = 3,
+    BottomLeft = 4,
+    TopRightBelowYTCard = 5,
 };
 
 enum class EntranceStyle : int {
@@ -34,7 +44,8 @@ enum class BackgroundStyle : int {
 struct ShowcaseParams {
     EntranceStyle entrance = EntranceStyle::SlideUp;
     float motion_blur = 0.50f;                       // [0 .. 1] directional/zoom shutter blur during entrance/exit
-    float card_size = 0.86f;                         // [0.30 .. 1.00]
+    CardPosition position = CardPosition::Center;    // Center or corner PiP placement
+    float card_size = 0.86f;                         // [0.15 .. 1.00]
     float rounded_corners = 26.0f;                   // [0 .. 100]
     float border_width = 5.0f;                       // [0 .. 20] px at 1080p
     cv::Vec3f border_color = cv::Vec3f(0.95f, 0.97f, 1.0f);

@@ -105,9 +105,53 @@ inline void roundedBoxPerimPos(float lx, float ly, float halfW, float halfH, flo
     }
 }
 
+// Exact 2D point at clockwise arc-length sPx along rounded rectangle perimeter (inverse of roundedBoxPerimPos).
+inline void pointOnRoundedBoxPerim(float sPx, float halfW, float halfH, float r, float& outX, float& outY) {
+    constexpr float kHalfPi = 1.57079633f;
+    constexpr float kPi = 3.14159265f;
+    float iw = std::max(0.0f, halfW - r);
+    float ih = std::max(0.0f, halfH - r);
+    float arc = kHalfPi * r;
+    float s1 = 2.0f * iw;
+    float s2 = s1 + arc;
+    float s3 = s2 + 2.0f * ih;
+    float s4 = s3 + arc;
+    float s5 = s4 + 2.0f * iw;
+    float s6 = s5 + arc;
+    float s7 = s6 + 2.0f * ih;
+    float tot = std::max(1.0f, s7 + arc);
+    float s = std::clamp(sPx, 0.0f, tot);
+
+    if (s <= s1) {
+        outX = -iw + s; outY = -halfH;
+    } else if (s <= s2 && r > 1e-4f) {
+        float a = -kHalfPi + (s - s1) / r;
+        outX = iw + r * std::cos(a); outY = -ih + r * std::sin(a);
+    } else if (s <= s3) {
+        outX = halfW; outY = -ih + (s - s2);
+    } else if (s <= s4 && r > 1e-4f) {
+        float a = (s - s3) / r;
+        outX = iw + r * std::cos(a); outY = ih + r * std::sin(a);
+    } else if (s <= s5) {
+        outX = iw - (s - s4); outY = halfH;
+    } else if (s <= s6 && r > 1e-4f) {
+        float a = kHalfPi + (s - s5) / r;
+        outX = -iw + r * std::cos(a); outY = ih + r * std::sin(a);
+    } else if (s <= s7) {
+        outX = -halfW; outY = ih - (s - s6);
+    } else if (r > 1e-4f) {
+        float a = kPi + (s - s7) / r;
+        outX = -iw + r * std::cos(a); outY = -ih + r * std::sin(a);
+    } else {
+        outX = -iw; outY = -halfH;
+    }
+}
+
 ShowcaseSubSample evalSubSample(
     float W,
     float H,
+    float baseCx,
+    float baseCy,
     float srcW,
     float srcH,
     float fitZoomScale,
@@ -161,8 +205,8 @@ ShowcaseSubSample evalSubSample(
     }
 
     ShowcaseSubSample s;
-    s.cx = W * 0.5f + offX;
-    s.cy = H * 0.5f + offY;
+    s.cx = baseCx + offX;
+    s.cy = baseCy + offY;
     s.halfW = 0.5f * srcW * fitZoomScale * animScale;
     s.halfH = 0.5f * srcH * fitZoomScale * animScale;
     s.cornerRadius = cornerFrac * std::min(s.halfW, s.halfH) * 0.36f;
@@ -203,11 +247,47 @@ ShowcaseUniforms buildShowcaseUniforms(
     u.srcW = std::max(4.0f, (1.0f - cL - cR) * W);
     u.srcH = std::max(4.0f, (1.0f - cT - cB) * H);
 
-    const float cardSize = std::clamp(params.card_size, 0.30f, 1.0f);
+    const float cardSize = std::clamp(params.card_size, 0.15f, 1.0f);
     const float fitScale = std::min((W * cardSize) / u.srcW, (H * cardSize) / u.srcH);
     const float zoomScale = 1.0f + 0.09f * clamp01(params.slow_zoom) * clamp01(params.clip_progress);
     const float fitZoomScale = fitScale * zoomScale;
     const float cornerFrac = clamp01(params.rounded_corners / 100.0f);
+
+    // Anchor card center cleanly for Center or symmetric Corner Picture-in-Picture modes.
+    // TopRightBelowYTCard adds extra top clearance (~13.5% H) so it sits cleanly below YouTube's info card pill.
+    const float baseHalfW = 0.5f * u.srcW * fitScale;
+    const float baseHalfH = 0.5f * u.srcH * fitScale;
+    const float marginX = 0.035f * W;
+    const float marginY = 0.055f * H;
+    const float marginTopYT = 0.135f * H;
+
+    float baseCx = W * 0.5f;
+    float baseCy = H * 0.5f;
+    switch (params.position) {
+        case CardPosition::TopRight:
+            baseCx = std::max(W * 0.5f, W - marginX - baseHalfW);
+            baseCy = std::min(H * 0.5f, marginY + baseHalfH);
+            break;
+        case CardPosition::TopLeft:
+            baseCx = std::min(W * 0.5f, marginX + baseHalfW);
+            baseCy = std::min(H * 0.5f, marginY + baseHalfH);
+            break;
+        case CardPosition::BottomRight:
+            baseCx = std::max(W * 0.5f, W - marginX - baseHalfW);
+            baseCy = std::max(H * 0.5f, H - marginY - baseHalfH);
+            break;
+        case CardPosition::BottomLeft:
+            baseCx = std::min(W * 0.5f, marginX + baseHalfW);
+            baseCy = std::max(H * 0.5f, H - marginY - baseHalfH);
+            break;
+        case CardPosition::TopRightBelowYTCard:
+            baseCx = std::max(W * 0.5f, W - marginX - baseHalfW);
+            baseCy = std::min(H * 0.5f, marginTopYT + baseHalfH);
+            break;
+        case CardPosition::Center:
+        default:
+            break;
+    }
 
     const float p = clamp01(params.anim_progress);
     u.bgOpacity = (params.entrance == EntranceStyle::None) ? 1.0f : smoothstep(0.0f, 0.65f, p);
@@ -224,28 +304,22 @@ ShowcaseUniforms buildShowcaseUniforms(
         for (int k = 0; k < kMaxMotionBlurSamples; ++k) {
             float frac = (static_cast<float>(k) / static_cast<float>(kMaxMotionBlurSamples - 1)) * 2.0f - 1.0f;
             float pk = clamp01(p + frac * halfShutter);
-            u.samples[k] = evalSubSample(W, H, u.srcW, u.srcH, fitZoomScale, cornerFrac, params.entrance, pk);
+            u.samples[k] = evalSubSample(W, H, baseCx, baseCy, u.srcW, u.srcH, fitZoomScale, cornerFrac, params.entrance, pk);
         }
     } else {
         u.mbSamples = 1;
-        u.samples[0] = evalSubSample(W, H, u.srcW, u.srcH, fitZoomScale, cornerFrac, params.entrance, p);
+        u.samples[0] = evalSubSample(W, H, baseCx, baseCy, u.srcW, u.srcH, fitZoomScale, cornerFrac, params.entrance, p);
     }
 
     u.borderPx = std::clamp(params.border_width, 0.0f, 20.0f) * std::max(0.5f, resScale);
-    if (params.entrance == EntranceStyle::OutlineFill && u.samples[0].cardOpacity < 0.999f) {
-        float minTracePx = 2.5f * std::max(0.5f, resScale);
-        if (u.borderPx < minTracePx) {
-            u.borderPx = minTracePx * (1.0f - u.samples[0].cardOpacity) + u.borderPx * u.samples[0].cardOpacity;
-        }
-    }
     u.borderR = clamp01(params.border_color[0]);
     u.borderG = clamp01(params.border_color[1]);
     u.borderB = clamp01(params.border_color[2]);
 
     u.shadowStrength = clamp01(params.shadow_strength);
-    u.shadowOffsetY = 0.022f * H;
-    u.shadowTightSigma = std::max(4.0f, 0.015f * H);
-    u.shadowWideSigma = std::max(14.0f, 0.055f * H);
+    u.shadowOffsetY = 0.010f * H;
+    u.shadowTightSigma = std::max(3.0f, 0.0066f * H);
+    u.shadowWideSigma = std::max(8.0f, 0.0133f * H);
 
     const float tiltRad = std::clamp(params.tilt_deg, -20.0f, 20.0f) * (3.14159265f / 180.0f);
     u.focal = 1.90f * std::max(W, H);
@@ -369,13 +443,80 @@ cv::Mat renderShowcaseCPU(
                         : cardMask;
                     float borderMask = clamp01(borderOuter - cardMask);
 
+                    // Compute rounded-cap border mask when Outline + Fill is actively tracing
+                    float drawnBorderMask = borderMask;
+                    float tipBoost = 0.0f;
+                    if (u.borderPx > 0.05f && ss.borderOpacity > 0.001f && ss.borderTrace < 0.999f) {
+                        if (ss.borderTrace <= 0.001f) {
+                            drawnBorderMask = 0.0f;
+                        } else {
+                            float halfB = u.borderPx * 0.5f;
+                            float cHW = ss.halfW + halfB;
+                            float cHH = ss.halfH + halfB;
+                            float cR  = ss.cornerRadius + halfB;
+                            float dCenter = roundedBoxSDF(lx, ly, cHW, cHH, cR);
+                            float posPx = 0.0f, totPx = 1.0f;
+                            roundedBoxPerimPos(lx, ly, cHW, cHH, cR, posPx, totPx);
+                            float headPx = ss.borderTrace * totPx;
+                            float dStroke = std::fabs(dCenter);
+                            if (posPx > headPx) {
+                                float sx0 = -std::max(0.0f, cHW - cR);
+                                float sy0 = -cHH;
+                                float hx = 0.0f, hy = 0.0f;
+                                pointOnRoundedBoxPerim(headPx, cHW, cHH, cR, hx, hy);
+                                float d0 = std::hypot(lx - sx0, ly - sy0);
+                                float d1 = std::hypot(lx - hx, ly - hy);
+                                dStroke = std::min(d0, d1);
+                            }
+                            drawnBorderMask = 1.0f - smoothstep(halfB - aaW, halfB + aaW, dStroke);
+                            float dTip = posPx - headPx;
+                            tipBoost = 0.28f * std::exp(-(dTip * dTip) / (2.0f * 20.0f * 20.0f));
+                        }
+                    } else if (u.borderPx <= 0.05f) {
+                        drawnBorderMask = 0.0f;
+                    }
+
                     float shA = 0.0f;
-                    if (u.shadowStrength > 0.001f && ss.cardOpacity > 0.001f && borderOuter < 0.999f) {
-                        float dSh = roundedBoxSDF(lx, ly - u.shadowOffsetY, ss.halfW, ss.halfH, ss.cornerRadius);
-                        float posD = std::max(0.0f, dSh);
-                        float sTight = std::exp(-(posD * posD) / (2.0f * u.shadowTightSigma * u.shadowTightSigma));
-                        float sWide  = std::exp(-(posD * posD) / (2.0f * u.shadowWideSigma * u.shadowWideSigma));
-                        shA = u.shadowStrength * ss.cardOpacity * (0.42f * sTight + 0.40f * sWide) * (1.0f - borderOuter);
+                    if (u.shadowStrength > 0.001f && (ss.cardOpacity > 0.001f || (u.borderPx > 0.05f && ss.borderOpacity > 0.001f && ss.borderTrace > 0.001f))) {
+                        float cardShA = 0.0f;
+                        if (ss.cardOpacity > 0.001f && borderOuter < 0.999f) {
+                            float dSh = roundedBoxSDF(lx, ly - u.shadowOffsetY, ss.halfW, ss.halfH, ss.cornerRadius);
+                            float posD = std::max(0.0f, dSh - u.borderPx);
+                            float sTight = std::exp(-(posD * posD) / (2.0f * u.shadowTightSigma * u.shadowTightSigma));
+                            float sWide  = std::exp(-(posD * posD) / (2.0f * u.shadowWideSigma * u.shadowWideSigma));
+                            cardShA = u.shadowStrength * (0.42f * sTight + 0.18f * sWide) * (1.0f - borderOuter);
+                        }
+                        float stShA = 0.0f;
+                        if (ss.cardOpacity < 0.999f && u.borderPx > 0.05f && ss.borderOpacity > 0.001f && ss.borderTrace > 0.001f) {
+                            float halfB = u.borderPx * 0.5f;
+                            float cHW = ss.halfW + halfB;
+                            float cHH = ss.halfH + halfB;
+                            float cR  = ss.cornerRadius + halfB;
+                            float qy = ly - u.shadowOffsetY;
+                            float dSt = roundedBoxSDF(lx, qy, cHW, cHH, cR);
+                            float ringDist = std::max(0.0f, std::fabs(dSt) - halfB);
+                            if (ringDist < u.shadowWideSigma * 4.0f) {
+                                float dCurve = ringDist;
+                                if (ss.borderTrace < 0.999f) {
+                                    float posPx = 0.0f, totPx = 1.0f;
+                                    roundedBoxPerimPos(lx, qy, cHW, cHH, cR, posPx, totPx);
+                                    float headPx = ss.borderTrace * totPx;
+                                    if (posPx > headPx) {
+                                        float sx0 = -std::max(0.0f, cHW - cR);
+                                        float sy0 = -cHH;
+                                        float hx = 0.0f, hy = 0.0f;
+                                        pointOnRoundedBoxPerim(headPx, cHW, cHH, cR, hx, hy);
+                                        float d0 = std::hypot(lx - sx0, qy - sy0);
+                                        float d1 = std::hypot(lx - hx, qy - hy);
+                                        dCurve = std::max(0.0f, std::min(d0, d1) - halfB);
+                                    }
+                                }
+                                float sTight = std::exp(-(dCurve * dCurve) / (2.0f * u.shadowTightSigma * u.shadowTightSigma));
+                                float sWide  = std::exp(-(dCurve * dCurve) / (2.0f * u.shadowWideSigma * u.shadowWideSigma));
+                                stShA = u.shadowStrength * ss.borderOpacity * (0.42f * sTight + 0.18f * sWide);
+                            }
+                        }
+                        shA = stShA * (1.0f - ss.cardOpacity) + cardShA * ss.cardOpacity;
                     }
 
                     float invSh = 1.0f - shA;
@@ -384,7 +525,7 @@ cv::Mat renderShowcaseCPU(
                     float curB = bgB * invSh;
                     float curA = clamp01(shA + bgA * invSh);
 
-                    if (borderOuter > 0.001f) {
+                    if (cardMask > 0.001f || drawnBorderMask > 0.001f) {
                         float fgR = 0.0f, fgG = 0.0f, fgB = 0.0f, fgA = 0.0f;
                         if (cardMask > 0.001f && ss.cardOpacity > 0.001f) {
                             float uCoord = (lx + ss.halfW) / (2.0f * ss.halfW);
@@ -400,29 +541,14 @@ cv::Mat renderShowcaseCPU(
                             float ca = pa * cardMask * ss.cardOpacity;
                             fgR += cr * ca; fgG += cg * ca; fgB += cb * ca; fgA += ca;
                         }
-                        if (borderMask > 0.001f && ss.borderOpacity > 0.001f) {
-                            float traceVis = 1.0f;
-                            float tipBoost = 0.0f;
-                            if (ss.borderTrace < 0.999f) {
-                                if (ss.borderTrace <= 0.001f) {
-                                    traceVis = 0.0f;
-                                } else {
-                                    float posPx = 0.0f, totPx = 1.0f;
-                                    roundedBoxPerimPos(lx, ly, ss.halfW, ss.halfH, ss.cornerRadius, posPx, totPx);
-                                    float headPx = ss.borderTrace * totPx;
-                                    traceVis = 1.0f - smoothstep(headPx - 4.0f, headPx + 4.0f, posPx);
-                                    float dTip = posPx - headPx;
-                                    tipBoost = 0.28f * std::exp(-(dTip * dTip) / (2.0f * 20.0f * 20.0f));
-                                }
-                            }
-                            if (traceVis > 0.001f) {
-                                float topSheen = 0.86f + 0.14f * clamp01(0.5f - ly / (2.0f * ss.halfH));
-                                float ba = borderMask * ss.borderOpacity * traceVis * 0.94f;
-                                fgR += clamp01(u.borderR * topSheen + tipBoost) * ba;
-                                fgG += clamp01(u.borderG * topSheen + tipBoost) * ba;
-                                fgB += clamp01(u.borderB * topSheen + tipBoost) * ba;
-                                fgA = clamp01(fgA + ba);
-                            }
+                        if (drawnBorderMask > 0.001f && ss.borderOpacity > 0.001f) {
+                            float topSheen = 0.86f + 0.14f * clamp01(0.5f - ly / (2.0f * ss.halfH));
+                            float ba = drawnBorderMask * ss.borderOpacity * 0.94f;
+                            float invBa = 1.0f - ba;
+                            fgR = clamp01(u.borderR * topSheen + tipBoost) * ba + fgR * invBa;
+                            fgG = clamp01(u.borderG * topSheen + tipBoost) * ba + fgG * invBa;
+                            fgB = clamp01(u.borderB * topSheen + tipBoost) * ba + fgB * invBa;
+                            fgA = clamp01(ba + fgA * invBa);
                         }
                         float invFg = 1.0f - fgA;
                         curR = fgR + curR * invFg;

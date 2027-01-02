@@ -37,6 +37,13 @@ Turns any video, YouTube screen recording, article, or website clip into a polis
 
 <br clear="left"/>
 
+### 4. Simple CTA
+<img src="ofx_plugin/installers/assets/icon_cta_128.png" width="44" height="44" align="left" alt="Simple CTA Icon">
+
+A standalone transparent Call To Action **Timeline Generator** you drag straight onto Track V2 above your video. Includes authentic YouTube Like and Subscribe burst animations, real official social brand logos (YouTube, X, Buy Me a Coffee, Discord, Patreon, Instagram, TikTok, Twitch, GitHub, Mastodon, Bluesky, Ko-fi), a dedicated `Link in Description` template, Dark and Light themes, custom PNG/JPG logo upload, consistent frame sizing across all platforms, and smooth slide, pop, and `Outline + Fill` animations with zero keyframes.
+
+<br clear="left"/>
+
 ---
 
 ## Download & Install
@@ -62,6 +69,7 @@ Open **Effects -> Open FX -> Newb Editor Tools** (works on the **Edit**, **Color
 ### Simple Deflicker
 1. Drag **Simple Deflicker** onto your flickering clip. It works out of the box with no tweaking required.
 2. Optional controls in the Inspector:
+   - **`Template` & `Save Custom Preset`:** Restore **`Default`** or select **`Custom #1`**, **`Custom #2`**, or **`Custom #3`** to save and recall persistent presets across projects and restarts. The **`Save Custom Preset`** button unlocks whenever a Custom slot is selected so **`Default`** stays protected.
    - **`Flicker Mode`:** **`Normal (Most Lights)`** *(default)* handles most LED and fairy-light flicker while staying sharpest. Switch to **`Heavy (Stubborn Flicker)`** if flicker is still visible.
    - **`Deflicker Strength`** (`0.00` to `1.00`, default `1.00`): how strongly to remove flicker.
    - **`Keep Sharpness`** (`0.00` to `1.00`, default `1.00`): preserves original detail on faces, hair, clothes, and text.
@@ -69,23 +77,34 @@ Open **Effects -> Open FX -> Newb Editor Tools** (works on the **Edit**, **Color
 ### Simple Outline + Fill
 1. Drag **Simple Outline + Fill** onto any **Text+** title, transparent **PNG** logo, line-art drawing, or solid-background **JPG** logo. It automatically animates in at the start of the clip and out at the end with zero keyframes.
 2. Controls in the Inspector:
+   - **`Template` & `Save Custom Preset`:** Restore **`Default`** or select **`Custom #1`**, **`Custom #2`**, or **`Custom #3`** to save and recall persistent presets across projects and restarts. The **`Save Custom Preset`** button unlocks whenever a Custom slot is selected so **`Default`** stays protected.
    - **`Draw Order`:** **`All Together (Best for Images)`** *(default)* traces every outline at the same time before filling. **`Left to Right (Best for Text)`** and **`Right to Left (Best for Text)`** trace shapes one by one.
    - **`Animation`:** **`In + Out`** *(default)*, **`In Only`**, or **`Out Only`**.
    - **`Duration (Seconds)`** (`0.2` to `10.0`, default `1.5`): length of each outline and fill animation.
-   - **`Outline Width`** (`0.5` to `15.0`, default `1.0`): thickness of the animated outline stroke.
+   - **`Outline Width`** (`1.0` to `5.0`, default `1.0`): thickness of the inside-aligned animated outline stroke.
    - **`Outline Color`:** **`Match Original`** *(default)* traces each shape in its own color, or pick **`Custom Color`**.
    - **`Remove Background`:** **`Off`** *(default)* keeps PNG or Text+ transparency. **`All Matching Color (Best for Text)`** removes any solid background color including inside letter gaps like P, B, and a. **`Outer Only (Keep Inner Shapes)`** removes only the outer background so inner shapes of the same color stay intact (like the white play triangle inside a YouTube logo on a white JPG).
+   - **`Drop Shadow`:** Toggle a soft drop shadow behind both the animated outline and the filled text or logo (default ON).
 
 ### Simple Showcase
 1. Drag **Simple Showcase** onto any video clip, screen recording, article, or website screenshot placed above your main video. It automatically frames your clip in a floating rounded card over a dimmed transparent background with soft shadow and smooth entrance and exit animations with zero keyframes.
 2. Controls in the Inspector:
-   - **`Template`:** 1-click starting styles for **`Videos`** *(default)* and **`Websites`** (with `-8` degree 3D tilt). Every control below remains fully adjustable afterwards.
+   - **`Template` & `Save Custom Preset`:** 1-click starting styles for **`Videos`** *(default)*, **`Websites`** (with `-8` degree 3D tilt), and **`Corner Video`** (compact Picture-in-Picture preview in the top right corner with space above for YouTube info cards and `0%` background dim), plus 3 persistent custom slots (**`Custom #1`**, **`Custom #2`**, **`Custom #3`**). The **`Save Custom Preset`** button unlocks whenever a Custom slot is selected so built-in templates stay protected.
    - **`Animation Type` & `Animation`:** Choose **`Slide Up`**, **`Slide Left`**, **`Slide Right`**, **`Pop + Scale`**, **`Outline + Fill`** (traces the rounded frame border first, then smoothly fills the card), or **`None`**, and apply it **`In + Out`**, **`In Only`**, or **`Out Only`**.
    - **`Duration (Seconds)` & `Motion Blur`:** Control entrance and exit speed (`0.10` to `10.0` seconds, default `0.5`) and cinematic motion blur (`0.0` to `1.0`).
-   - **`Card Size (%)`, `Rounded Corners`, `Border Width`, & `Border Color`:** Style the floating showcase card (`Border Width` `0.0` to `20.0`, default `5.0`) while keeping a natural soft drop shadow always active behind it.
+   - **`Position`, `Card Size (%)`, `Rounded Corners`, `Border Width`, `Border Color`, & `Drop Shadow`:** Place the floating card in **`Center`**, **`Top Right`**, **`Top Left`**, **`Bottom Right`**, **`Bottom Left`**, or **`Top Right (Below YT Card)`**, size it from `15%` to `100%`, style its rounded corners and border (`0.0` to `20.0`, default `5.0`), and toggle the soft drop shadow on or off (default ON).
    - **`Background Dim (%)`:** Darkens the video underneath (`0%` fully clear to `100%` solid black, default `75%`).
    - **`3D Tilt` & `Slow Zoom`:** Add subtle left or right 3D perspective angle and toggle gentle continuous zoom-in on or off.
    - **`Crop Edges`:** Collapsible top, bottom, left, and right edge trimmers to hide browser tabs, docks, or scrollbars (pre-filled automatically by the `Videos` and `Websites` templates).
+
+### Simple CTA
+1. Open **Effects -> Toolbox -> Generators -> Newb Editor Tools** (or **Open FX -> Generators -> Newb Editor Tools**) and drag **Simple CTA** straight onto Track V2 above your video (no clip or Adjustment Clip required).
+2. Controls in the Inspector:
+   - **`Template`, `Save Template`, & `Delete Selected Template`:** 1-click presets with real official logos for **`YouTube`**, **`X`**, **`Buy Me a Coffee`**, **`Discord`**, **`Patreon`**, **`Instagram`**, **`TikTok`**, **`Twitch`**, **`GitHub`**, **`Mastodon`**, **`Bluesky`**, **`Ko-fi`**, and **`Link in Description`**. Click **`Save Template`** on any platform to permanently store your own channel name, handle, logo, button text, and style onto that template so every new drop is ready automatically, or use **`Delete Selected Template`** to remove a custom template you added.
+   - **`Theme`, `Name / Title`, `Handle / Subtitle`, `Button Text`, `Clicked Text`, `Accent Color`, & `Choose Logo...`:** Switch between official YouTube **`Dark Mode`** and **`Light Mode`**, customize button labels in any language, pick any **`Accent Color`**, and click **`Choose Logo...`** to pick a PNG or JPG logo directly from Finder, File Explorer, or your Linux file chooser.
+   - **`Animation Type`, `Animation`, & `Duration (Seconds)`:** Choose **`Slide Up`**, **`Slide Left`**, **`Slide Right`**, **`Pop + Scale`**, **`Outline + Fill`** (traces just the outer rounded frame first, then fills), or **`None`**, with **`In + Out`**, **`In Only`**, or **`Out Only`**.
+   - **`Position`, `Card Width (%)`, `Rounded Corners`, `Border Width`, `Motion Blur`, & `Drop Shadow`:** Place anywhere (**`Bottom Center`**, **`Top Center`**, **`Center`**, **`Top Right`**, **`Top Left`**, **`Bottom Right`**, **`Bottom Left`**) with consistent frame width across all templates and theme-matched border colors.
+   - **`Add A New Template`:** Expand **`Add A New Template`** at the bottom, type **`New Template Name`**, and click **`Add A New Template`** to permanently add your own custom platform to the **`Template`** dropdown.
 
 ---
 

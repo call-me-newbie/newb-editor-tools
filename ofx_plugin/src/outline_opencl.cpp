@@ -181,6 +181,7 @@ __kernel void CompositeOutlineKernel(
     __global const short* groupMap,
     __global const uchar4* strokeRgba8,
     __global const float* groupFill,
+    __global const uchar* shadowU8,
     int width,
     int height,
     int dstRowFloats,
@@ -190,6 +191,7 @@ __kernel void CompositeOutlineKernel(
     int roiH,
     int numGroups,
     int hasStrokes,
+    int hasShadow,
     float globalFill)
 {
     int x = (int)get_global_id(0);
@@ -224,9 +226,11 @@ __kernel void CompositeOutlineKernel(
     }
 
     float effA = fa * fillFactor;
+    float shA = (hasShadow != 0) ? ((float)shadowU8[rIdx] * (1.0f / 255.0f)) : 0.0f;
     float fr = ((float)fg.x * (1.0f / 255.0f)) * effA;
     float fg_c = ((float)fg.y * (1.0f / 255.0f)) * effA;
     float fb = ((float)fg.z * (1.0f / 255.0f)) * effA;
+    float baseA = clamp(effA + shA * (1.0f - effA), 0.0f, 1.0f);
 
     if (hasStrokes != 0) {
         uchar4 st = strokeRgba8[rIdx];
@@ -239,7 +243,7 @@ __kernel void CompositeOutlineKernel(
             dst[dstIdx + 0] = sr + fr * invSa;
             dst[dstIdx + 1] = sg + fg_c * invSa;
             dst[dstIdx + 2] = sb + fb * invSa;
-            dst[dstIdx + 3] = clamp(sa + effA * invSa, 0.0f, 1.0f);
+            dst[dstIdx + 3] = clamp(sa + baseA * invSa, 0.0f, 1.0f);
             return;
         }
     }
@@ -247,7 +251,7 @@ __kernel void CompositeOutlineKernel(
     dst[dstIdx + 0] = fr;
     dst[dstIdx + 1] = fg_c;
     dst[dstIdx + 2] = fb;
-    dst[dstIdx + 3] = effA;
+    dst[dstIdx + 3] = baseA;
 }
 
 __kernel void ClearOutputKernel(
@@ -289,6 +293,8 @@ struct CLContextState {
 
     cl_mem strokeRgba8Buf = nullptr;
     size_t strokeCap = 0;
+    cl_mem shadowU8Buf = nullptr;
+    size_t shadowCap = 0;
     cl_mem groupFillBuf = nullptr;
     size_t gfCap = 0;
 
@@ -296,6 +302,7 @@ struct CLContextState {
     std::vector<float> hostReadback;
     std::vector<uint8_t> hostFgRgba8;
     cv::Mat hostStrokeMat;
+    cv::Mat hostShadowMat;
 
     bool ensureBuf(const OpenCLApi* api, cl_mem& buf, size_t& cap, size_t need, cl_mem_flags flags) {
         size_t req = std::max<size_t>(256, need);
@@ -517,17 +524,30 @@ bool runOpenCLOutlineAndFill(
         st->cachedRemoveBg = params.remove_bg;
     }
 
-    // 3) Rasterize animated strokes in compact RGBA8 ROI and upload
+    // 3) Rasterize animated strokes + unified drop shadow in compact ROI and upload
     st->hostStrokeMat.create(rH, rW, CV_8UC4);
+    if (params.drop_shadow) st->hostShadowMat.create(rH, rW, CV_8UC1);
     std::vector<float> groupFill;
     cv::Rect dirtyBox;
-    bool hasStrokes = renderStrokesRGBA8(analysis, params, groupFill, st->hostStrokeMat, dirtyBox);
+    bool hasShadow = false;
+    bool hasStrokes = renderStrokesRGBA8(
+        analysis, params, groupFill, st->hostStrokeMat, dirtyBox,
+        params.drop_shadow ? &st->hostShadowMat : nullptr, &hasShadow
+    );
 
     if (!st->ensureBuf(api, st->strokeRgba8Buf, st->strokeCap, roiPx * 4, CL_MEM_READ_ONLY)) return false;
+    if (!st->ensureBuf(api, st->shadowU8Buf, st->shadowCap, roiPx, CL_MEM_READ_ONLY)) return false;
     if (hasStrokes) {
         if (api->enqueueWriteBuffer(
                 queue, st->strokeRgba8Buf, CL_FALSE, 0, roiPx * 4,
                 st->hostStrokeMat.data, 0, nullptr, nullptr) != CL_SUCCESS) {
+            return false;
+        }
+    }
+    if (hasShadow) {
+        if (api->enqueueWriteBuffer(
+                queue, st->shadowU8Buf, CL_FALSE, 0, roiPx,
+                st->hostShadowMat.data, 0, nullptr, nullptr) != CL_SUCCESS) {
             return false;
         }
     }
@@ -547,8 +567,9 @@ bool runOpenCLOutlineAndFill(
     const bool useGlobalFill = (p >= 0.9995f) || (params.draw_order == DrawOrder::AllTogether) || (numGroups <= 1);
     float globalFill = useGlobalFill ? (p >= 0.9995f ? 1.0f : (numGroups > 0 ? groupFill[0] : 0.0f)) : -1.0f;
     int hasStrokesInt = hasStrokes ? 1 : 0;
+    int hasShadowInt = hasShadow ? 1 : 0;
 
-    // 4) Single GPU compute dispatch composites foreground + strokes into Resolve's dst cl_mem
+    // 4) Single GPU compute dispatch composites shadow + foreground + strokes into Resolve's dst cl_mem
     {
         cl_int e = CL_SUCCESS;
         e |= api->setKernelArg(st->compK, 0, sizeof(cl_mem), &dstMem);
@@ -556,16 +577,18 @@ bool runOpenCLOutlineAndFill(
         e |= api->setKernelArg(st->compK, 2, sizeof(cl_mem), &st->groupMapBuf);
         e |= api->setKernelArg(st->compK, 3, sizeof(cl_mem), &st->strokeRgba8Buf);
         e |= api->setKernelArg(st->compK, 4, sizeof(cl_mem), &st->groupFillBuf);
-        e |= api->setKernelArg(st->compK, 5, sizeof(int), &dst.width);
-        e |= api->setKernelArg(st->compK, 6, sizeof(int), &dst.height);
-        e |= api->setKernelArg(st->compK, 7, sizeof(int), &dst.rowFloats);
-        e |= api->setKernelArg(st->compK, 8, sizeof(int), &analysis.roi.x);
-        e |= api->setKernelArg(st->compK, 9, sizeof(int), &analysis.roi.y);
-        e |= api->setKernelArg(st->compK, 10, sizeof(int), &rW);
-        e |= api->setKernelArg(st->compK, 11, sizeof(int), &rH);
-        e |= api->setKernelArg(st->compK, 12, sizeof(int), &numGroups);
-        e |= api->setKernelArg(st->compK, 13, sizeof(int), &hasStrokesInt);
-        e |= api->setKernelArg(st->compK, 14, sizeof(float), &globalFill);
+        e |= api->setKernelArg(st->compK, 5, sizeof(cl_mem), &st->shadowU8Buf);
+        e |= api->setKernelArg(st->compK, 6, sizeof(int), &dst.width);
+        e |= api->setKernelArg(st->compK, 7, sizeof(int), &dst.height);
+        e |= api->setKernelArg(st->compK, 8, sizeof(int), &dst.rowFloats);
+        e |= api->setKernelArg(st->compK, 9, sizeof(int), &analysis.roi.x);
+        e |= api->setKernelArg(st->compK, 10, sizeof(int), &analysis.roi.y);
+        e |= api->setKernelArg(st->compK, 11, sizeof(int), &rW);
+        e |= api->setKernelArg(st->compK, 12, sizeof(int), &rH);
+        e |= api->setKernelArg(st->compK, 13, sizeof(int), &numGroups);
+        e |= api->setKernelArg(st->compK, 14, sizeof(int), &hasStrokesInt);
+        e |= api->setKernelArg(st->compK, 15, sizeof(int), &hasShadowInt);
+        e |= api->setKernelArg(st->compK, 16, sizeof(float), &globalFill);
         if (e != CL_SUCCESS) return false;
         size_t global[2] = {roundUp(dst.width, 16), roundUp(dst.height, 16)};
         size_t local[2] = {16, 16};
