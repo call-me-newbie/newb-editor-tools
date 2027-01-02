@@ -9,7 +9,7 @@ permissions:
 jobs:
   build-macos-pkg:
     name: macOS Universal (.pkg)
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -20,27 +20,30 @@ jobs:
             git clone --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git ofx_plugin/third_party/opencv
           fi
 
-      - name: Build macOS arm64 slice
-        run: |
-          cmake -S ofx_plugin -B ofx_plugin/build-arm64 \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
-          cmake --build ofx_plugin/build-arm64 --target NewbEditorTools test_ofx --parallel
-          ./ofx_plugin/build-arm64/bin/test_ofx
-
-      - name: Build macOS x86_64 slice (Intel Mac support)
+      - name: Build & test macOS x86_64 slice (Intel Mac)
         run: |
           cmake -S ofx_plugin -B ofx_plugin/build-x86_64 \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES=x86_64 \
-            -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+            -DWITH_IPP=OFF
+          cmake --build ofx_plugin/build-x86_64 --target NewbEditorTools test_ofx --parallel
+          ./ofx_plugin/build-x86_64/bin/test_ofx
+
+      - name: Cross-compile macOS arm64 slice (Apple Silicon)
+        run: |
+          cmake -S ofx_plugin -B ofx_plugin/build-arm64 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_SYSTEM_NAME=Darwin \
+            -DCMAKE_SYSTEM_PROCESSOR=arm64 \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+            -DWITH_IPP=OFF \
             -DWITH_CAROTENE=OFF \
-            -DCPU_BASELINE=SSE3 \
-            -DCPU_DISPATCH=AVX,AVX2 \
+            -DCPU_BASELINE=NEON \
+            -DCPU_DISPATCH= \
             -DBUILD_OFX_TESTS=OFF
-          cmake --build ofx_plugin/build-x86_64 --target NewbEditorTools --parallel
+          cmake --build ofx_plugin/build-arm64 --target NewbEditorTools --parallel
 
       - name: Merge arm64 + x86_64 and build Universal .pkg installer
         run: |
@@ -48,7 +51,7 @@ jobs:
           BIN="Newb Editor Tools.ofx"
           mkdir -p "dist-macos/$BUNDLE/Contents/MacOS"
           mkdir -p "dist-macos/$BUNDLE/Contents/Resources"
-          cp "ofx_plugin/build-arm64/$BUNDLE/Contents/Info.plist" \
+          cp "ofx_plugin/build-x86_64/$BUNDLE/Contents/Info.plist" \
              "dist-macos/$BUNDLE/Contents/Info.plist"
           cp ofx_plugin/installers/assets/icon_128.png \
              "dist-macos/$BUNDLE/Contents/Resources/org.simpledeflicker.ofx.SimpleDeflicker.png"
