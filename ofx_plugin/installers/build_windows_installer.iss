@@ -41,8 +41,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 WelcomeLabel1=Install {#MyAppName}
-WelcomeLabel2=This will install {#MyAppName}, a free OpenFX plugin suite for DaVinci Resolve Free and Studio including Simple Deflicker, Simple Outline & Fill, and Simple Showcase.%n%nClick Next to install.
-FinishedLabel=Newb Editor Tools has been installed.%n%nNext steps:%n1. Restart DaVinci Resolve if it is currently open.%n2. Go to Effects > Open FX > Newb Editor Tools.%n3. Drag Simple Deflicker, Simple Outline & Fill, or Simple Showcase onto any clip.
+WelcomeLabel2=This will install {#MyAppName}, a free OpenFX plugin suite for DaVinci Resolve Free and Studio including Simple Deflicker, Simple Outline + Fill, and Simple Showcase.%n%nClick Next to install.
+FinishedLabel=Newb Editor Tools has been installed.%n%nNext steps:%n1. Restart DaVinci Resolve if it is currently open.%n2. Go to Effects > Open FX > Newb Editor Tools.%n3. Drag Simple Deflicker, Simple Outline + Fill, or Simple Showcase onto any clip.
 
 [InstallDelete]
 ; Clean out any previous installations cleanly before copying the updated bundle

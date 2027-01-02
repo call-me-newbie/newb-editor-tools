@@ -134,7 +134,7 @@ cat > "$STAGE_RES/welcome.html" <<'EOF'
   <p>Installs the free <b>Newb Editor Tools</b> OpenFX plugin suite for DaVinci Resolve:</p>
   <ul>
     <li><b>Simple Deflicker:</b> removes LED, fairy-light, and fluorescent flicker while keeping footage sharp</li>
-    <li><b>Simple Outline &amp; Fill:</b> animates any Text+, logo, or image by drawing its outlines first and then filling it with color</li>
+    <li><b>Simple Outline + Fill:</b> animates any Text+, logo, or image by drawing its outlines first and then filling it with color</li>
     <li><b>Simple Showcase:</b> frames videos, articles, and websites in a floating rounded card over your video with templates, animations, motion blur, 3D tilt, and background dimming</li>
     <li>Works in <b>DaVinci Resolve Free</b> and <b>DaVinci Resolve Studio</b> with native <b>Apple Metal</b> GPU acceleration (Apple Silicon &amp; Intel, macOS 12+)</li>
   </ul>
@@ -191,7 +191,7 @@ cat > "$STAGE_RES/conclusion.html" <<'EOF'
   <ol>
     <li><b>Restart DaVinci Resolve</b> if it is currently open.</li>
     <li>Open <b>Effects &rarr; Open FX &rarr; Newb Editor Tools</b> (on the Edit, Color, or Fusion page).</li>
-    <li>Drag <b>Simple Deflicker</b>, <b>Simple Outline &amp; Fill</b>, or <b>Simple Showcase</b> onto any clip, Text+, logo, screen recording, or image.</li>
+    <li>Drag <b>Simple Deflicker</b>, <b>Simple Outline + Fill</b>, or <b>Simple Showcase</b> onto any clip, Text+, logo, screen recording, or image.</li>
   </ol>
   <div class="uninstall">
     <b>To uninstall later, delete:</b><br>

@@ -337,8 +337,8 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
         gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 0, "Slide Up");
         gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 1, "Slide Left");
         gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 2, "Slide Right");
-        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 3, "Pop & Scale");
-        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 4, "Outline & Fill");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 3, "Pop + Scale");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 4, "Outline + Fill");
         gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 5, "None");
         gPropSuite->propSetString(p, kOfxParamPropCacheInvalidation, 0, kOfxParamInvalidateAll);
         gPropSuite->propSetInt(p, kOfxParamPropDefault, 0, 0);
@@ -350,7 +350,7 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
         gParamSuite->paramDefine(paramSet, kOfxParamTypeChoice, kParamAnimMode, &p);
         gPropSuite->propSetString(p, kOfxPropLabel, 0, "Animation");
         gPropSuite->propSetString(p, kOfxParamPropHint, 0, "Animate at the start of the clip, the end of the clip, or both.");
-        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 0, "In & Out");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 0, "In + Out");
         gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 1, "In Only");
         gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 2, "Out Only");
         gPropSuite->propSetInt(p, kOfxParamPropDefault, 0, 0);

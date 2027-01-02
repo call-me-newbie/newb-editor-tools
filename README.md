@@ -23,8 +23,8 @@ Removes LED, fairy-light, and fluorescent light flicker (such as shooting 30 fps
 
 <br clear="left"/>
 
-### 2. Simple Outline & Fill
-<img src="ofx_plugin/installers/assets/icon_outline_128.png" width="44" height="44" align="left" alt="Simple Outline & Fill Icon">
+### 2. Simple Outline + Fill
+<img src="ofx_plugin/installers/assets/icon_outline_128.png" width="44" height="44" align="left" alt="Simple Outline + Fill Icon">
 
 Animates any **Text+**, transparent **PNG** logo, line drawing, or solid-background **JPG** logo by smoothly tracing its outlines first and then filling it with color (Manim style), completely automatically with zero keyframes and built-in automatic background removal.
 
@@ -66,11 +66,11 @@ Open **Effects -> Open FX -> Newb Editor Tools** (works on the **Edit**, **Color
    - **`Deflicker Strength`** (`0.00` to `1.00`, default `1.00`): how strongly to remove flicker.
    - **`Keep Sharpness`** (`0.00` to `1.00`, default `1.00`): preserves original detail on faces, hair, clothes, and text.
 
-### Simple Outline & Fill
-1. Drag **Simple Outline & Fill** onto any **Text+** title, transparent **PNG** logo, line-art drawing, or solid-background **JPG** logo. It automatically animates in at the start of the clip and out at the end with zero keyframes.
+### Simple Outline + Fill
+1. Drag **Simple Outline + Fill** onto any **Text+** title, transparent **PNG** logo, line-art drawing, or solid-background **JPG** logo. It automatically animates in at the start of the clip and out at the end with zero keyframes.
 2. Controls in the Inspector:
    - **`Draw Order`:** **`All Together (Best for Images)`** *(default)* traces every outline at the same time before filling. **`Left to Right (Best for Text)`** and **`Right to Left (Best for Text)`** trace shapes one by one.
-   - **`Animation`:** **`In & Out`** *(default)*, **`In Only`**, or **`Out Only`**.
+   - **`Animation`:** **`In + Out`** *(default)*, **`In Only`**, or **`Out Only`**.
    - **`Duration (Seconds)`** (`0.2` to `10.0`, default `1.5`): length of each outline and fill animation.
    - **`Outline Width`** (`0.5` to `15.0`, default `1.0`): thickness of the animated outline stroke.
    - **`Outline Color`:** **`Match Original`** *(default)* traces each shape in its own color, or pick **`Custom Color`**.
@@ -80,7 +80,7 @@ Open **Effects -> Open FX -> Newb Editor Tools** (works on the **Edit**, **Color
 1. Drag **Simple Showcase** onto any video clip, screen recording, article, or website screenshot placed above your main video. It automatically frames your clip in a floating rounded card over a dimmed transparent background with soft shadow and smooth entrance and exit animations with zero keyframes.
 2. Controls in the Inspector:
    - **`Template`:** 1-click starting styles for **`Videos`** *(default)* and **`Websites`** (with `-8` degree 3D tilt). Every control below remains fully adjustable afterwards.
-   - **`Animation Type` & `Animation`:** Choose **`Slide Up`**, **`Slide Left`**, **`Slide Right`**, **`Pop & Scale`**, **`Outline & Fill`** (traces the rounded frame border first, then smoothly fills the card), or **`None`**, and apply it **`In & Out`**, **`In Only`**, or **`Out Only`**.
+   - **`Animation Type` & `Animation`:** Choose **`Slide Up`**, **`Slide Left`**, **`Slide Right`**, **`Pop + Scale`**, **`Outline + Fill`** (traces the rounded frame border first, then smoothly fills the card), or **`None`**, and apply it **`In + Out`**, **`In Only`**, or **`Out Only`**.
    - **`Duration (Seconds)` & `Motion Blur`:** Control entrance and exit speed (`0.10` to `10.0` seconds, default `0.5`) and cinematic motion blur (`0.0` to `1.0`).
    - **`Card Size (%)`, `Rounded Corners`, `Border Width`, & `Border Color`:** Style the floating showcase card (`Border Width` `0.0` to `20.0`, default `5.0`) while keeping a natural soft drop shadow always active behind it.
    - **`Background Dim (%)`:** Darkens the video underneath (`0%` fully clear to `100%` solid black, default `75%`).

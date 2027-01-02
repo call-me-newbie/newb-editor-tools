@@ -250,9 +250,9 @@ OfxStatus actionDescribe(OfxImageEffectHandle effect) {
     OfxPropertySetHandle props = nullptr;
     gEffectSuite->getPropertySet(effect, &props);
 
-    gPropSuite->propSetString(props, kOfxPropLabel, 0, "Simple Outline & Fill");
-    gPropSuite->propSetString(props, kOfxPropShortLabel, 0, "Simple Outline & Fill");
-    gPropSuite->propSetString(props, kOfxPropLongLabel, 0, "Simple Outline & Fill");
+    gPropSuite->propSetString(props, kOfxPropLabel, 0, "Simple Outline + Fill");
+    gPropSuite->propSetString(props, kOfxPropShortLabel, 0, "Simple Outline + Fill");
+    gPropSuite->propSetString(props, kOfxPropLongLabel, 0, "Simple Outline + Fill");
     gPropSuite->propSetString(props, kOfxImageEffectPluginPropGrouping, 0, "Newb Editor Tools");
 
     gPropSuite->propSetString(props, kOfxImageEffectPropSupportedContexts, 0, kOfxImageEffectContextFilter);
@@ -321,7 +321,7 @@ OfxStatus actionDescribeInContext(OfxImageEffectHandle effect) {
             p, kOfxParamPropHint, 0,
             "Choose whether to animate at the start of the clip, the end of the clip, or both."
         );
-        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 0, "In & Out");
+        gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 0, "In + Out");
         gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 1, "In Only");
         gPropSuite->propSetString(p, kOfxParamPropChoiceOption, 2, "Out Only");
         gPropSuite->propSetInt(p, kOfxParamPropDefault, 0, 0);
